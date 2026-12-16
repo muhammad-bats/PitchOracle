@@ -1,16 +1,27 @@
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
 .venv/
 venv/
 env/
+.pytest_cache/
+
+# Environment & Secrets
 .env
+.env.*
+
+# Runtime Artifacts & Caches
 backend/models/*.joblib
-backend/data/cache/*.csv
-.DS_Store
-**/.DS_Store
-node_modules/
-.next/
-dist/
+backend/data/cache/
+*.log
+
+# Deployment & Tooling
+.vercel
 .agents/
 
+# OS & Editors
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/

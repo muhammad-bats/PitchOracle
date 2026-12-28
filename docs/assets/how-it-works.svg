@@ -1,433 +1,330 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 332" width="1040" height="332" role="img" aria-label="Animated PitchOracle pipeline showing chronological match feeds flowing into a 28-feature store, XGBoost and Random Forest ensemble, Dixon-Coles 7x7 scoreline matrix with 10,000 Monte Carlo runs, and the live match forecast.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 316" width="1040" height="316" role="img" aria-label="How PitchOracle works: Chronological match history enters a feature store, branches into a Tree Ensemble and a Dixon-Coles Poisson model, converges into 10,000 Monte Carlo simulations, and outputs the live match forecast.">
   <defs>
-    <filter id="cardShadow" x="-8%" y="-10%" width="116%" height="125%">
-      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.045" />
+    <filter id="softShadow" x="-10%" y="-12%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.045" />
     </filter>
-    <linearGradient id="canvasGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="bgWash" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#ffffff" />
       <stop offset="100%" stop-color="#f8fafc" />
     </linearGradient>
-    <clipPath id="progressClip">
-      <rect x="34" y="308" width="972" height="3" rx="1.5" />
-    </clipPath>
     <style><![CDATA[
-      /* PitchOracle editorial design tokens — Slate, Zinc and White with matte club accents */
       .serif { font-family: Georgia, 'Times New Roman', serif; }
       .sans  { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
       .mono  { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 
-      /* 8-second continuous left-to-right forecast pipeline choreography */
-      .card-ring-1 { animation: cardActive1 8s ease-in-out infinite; }
-      .card-ring-2 { animation: cardActive2 8s ease-in-out infinite; }
-      .card-ring-3 { animation: cardActive3 8s ease-in-out infinite; }
-      .card-ring-4 { animation: cardActive4 8s ease-in-out infinite; }
+      /* Calm, architectural 8.4s left-to-right data-flow loop */
+      .ring-1  { animation: active1 8.4s ease-in-out infinite; }
+      .ring-2  { animation: active2 8.4s ease-in-out infinite; }
+      .ring-3  { animation: active3 8.4s ease-in-out infinite; }
+      .ring-mc { animation: activeMC 8.4s ease-in-out infinite; }
+      .ring-4  { animation: active4 8.4s ease-in-out infinite; }
 
-      @keyframes cardActive1 {
-        0%, 24% { stroke: #09090b; stroke-width: 1.75; }
-        28%, 96% { stroke: #e4e4e7; stroke-width: 1.1; }
-        100% { stroke: #09090b; stroke-width: 1.75; }
+      @keyframes active1 {
+        0%, 19%   { stroke: #09090b; stroke-width: 1.65; }
+        23%, 96%  { stroke: #e4e4e7; stroke-width: 1.1; }
+        100%      { stroke: #09090b; stroke-width: 1.65; }
       }
-      @keyframes cardActive2 {
-        0%, 22% { stroke: #e4e4e7; stroke-width: 1.1; }
-        26%, 49% { stroke: #09090b; stroke-width: 1.75; }
-        53%, 100% { stroke: #e4e4e7; stroke-width: 1.1; }
+      @keyframes active2 {
+        0%, 18%   { stroke: #e4e4e7; stroke-width: 1.1; }
+        22%, 39%  { stroke: #09090b; stroke-width: 1.65; }
+        43%, 100% { stroke: #e4e4e7; stroke-width: 1.1; }
       }
-      @keyframes cardActive3 {
-        0%, 47% { stroke: #e4e4e7; stroke-width: 1.1; }
-        51%, 74% { stroke: #09090b; stroke-width: 1.75; }
-        78%, 100% { stroke: #e4e4e7; stroke-width: 1.1; }
+      @keyframes active3 {
+        0%, 38%   { stroke: #e4e4e7; stroke-width: 1.1; }
+        42%, 60%  { stroke: #09090b; stroke-width: 1.65; }
+        64%, 100% { stroke: #e4e4e7; stroke-width: 1.1; }
       }
-      @keyframes cardActive4 {
-        0%, 72% { stroke: #e4e4e7; stroke-width: 1.1; }
-        76%, 96% { stroke: #09090b; stroke-width: 1.75; }
-        100% { stroke: #e4e4e7; stroke-width: 1.1; }
+      @keyframes activeMC {
+        0%, 58%   { stroke: #d4d4d8; stroke-width: 1.25; fill: #ffffff; }
+        62%, 78%  { stroke: #09090b; stroke-width: 1.75; fill: #f8fafc; }
+        82%, 100% { stroke: #d4d4d8; stroke-width: 1.25; fill: #ffffff; }
       }
-
-      /* Stage 1: Chronological match feed rows softly pulsing in sequence */
-      .feed-row-1 { animation: rowPulse1 8s ease-in-out infinite; }
-      .feed-row-2 { animation: rowPulse2 8s ease-in-out infinite; }
-      .feed-row-3 { animation: rowPulse3 8s ease-in-out infinite; }
-
-      @keyframes rowPulse1 {
-        0%, 100% { opacity: 1; }
-        4% { opacity: 0.45; }
-        10%, 94% { opacity: 1; }
-      }
-      @keyframes rowPulse2 {
-        0%, 5% { opacity: 0.55; }
-        13%, 94% { opacity: 1; }
-        100% { opacity: 0.55; }
-      }
-      @keyframes rowPulse3 {
-        0%, 10% { opacity: 0.45; }
-        19%, 94% { opacity: 1; }
-        100% { opacity: 0.45; }
+      @keyframes active4 {
+        0%, 76%   { stroke: #e4e4e7; stroke-width: 1.1; }
+        80%, 96%  { stroke: #09090b; stroke-width: 1.65; }
+        100%      { stroke: #e4e4e7; stroke-width: 1.1; }
       }
 
-      /* Gliding signal pulses along the 3 inter-stage wires */
-      .pulse-1 { animation: travelWire1 8s cubic-bezier(0.4, 0, 0.2, 1) infinite; opacity: 0; }
-      .pulse-2 { animation: travelWire2 8s cubic-bezier(0.4, 0, 0.2, 1) infinite; opacity: 0; }
-      .pulse-3 { animation: travelWire3 8s cubic-bezier(0.4, 0, 0.2, 1) infinite; opacity: 0; }
-
-      @keyframes travelWire1 {
-        0%, 18% { transform: translateX(0px); opacity: 0; }
-        21% { opacity: 1; }
-        28% { transform: translateX(52px); opacity: 1; }
-        31%, 100% { transform: translateX(52px); opacity: 0; }
+      /* Flowing subtle directional dashes along every track */
+      .wire-flow {
+        stroke-dasharray: 4 7;
+        animation: wireDash 2.1s linear infinite;
       }
-      @keyframes travelWire2 {
-        0%, 43% { transform: translateX(0px); opacity: 0; }
-        46% { opacity: 1; }
-        53% { transform: translateX(52px); opacity: 1; }
-        56%, 100% { transform: translateX(52px); opacity: 0; }
-      }
-      @keyframes travelWire3 {
-        0%, 68% { transform: translateX(0px); opacity: 0; }
-        71% { opacity: 1; }
-        78% { transform: translateX(52px); opacity: 1; }
-        81%, 100% { transform: translateX(52px); opacity: 0; }
-      }
-
-      /* Flowing subtle dashes along connecting tracks */
-      .flow-dash {
-        stroke-dasharray: 4 6;
-        animation: dashFlow 1.8s linear infinite;
-      }
-      @keyframes dashFlow {
-        from { stroke-dashoffset: 20; }
+      @keyframes wireDash {
+        from { stroke-dashoffset: 22; }
         to   { stroke-dashoffset: 0; }
       }
 
-      /* Stage 2: Sub-model XGB & RF calibration bar expansion */
-      .bar-xgb { transform-origin: 299px 124px; animation: scaleBar2 8s ease-out infinite; }
-      .bar-rf  { transform-origin: 299px 160px; animation: scaleBar2b 8s ease-out infinite; }
+      /* Stage 1: Minimal chronological bars softly waking */
+      .mbar-1 { animation: mBar1 8.4s ease-in-out infinite; }
+      .mbar-2 { animation: mBar2 8.4s ease-in-out infinite; }
+      .mbar-3 { animation: mBar3 8.4s ease-in-out infinite; }
+      @keyframes mBar1 { 0%, 100% { opacity: 0.45; } 6%, 92% { opacity: 1; } }
+      @keyframes mBar2 { 0%, 5% { opacity: 0.4; } 12%, 92% { opacity: 1; } 100% { opacity: 0.4; } }
+      @keyframes mBar3 { 0%, 10% { opacity: 0.35; } 18%, 92% { opacity: 1; } 100% { opacity: 0.35; } }
 
-      @keyframes scaleBar2 {
-        0%, 24% { transform: scaleX(0.32); opacity: 0.5; }
-        36%, 94% { transform: scaleX(1); opacity: 1; }
-        100% { transform: scaleX(0.32); opacity: 0.5; }
-      }
-      @keyframes scaleBar2b {
-        0%, 28% { transform: scaleX(0.28); opacity: 0.5; }
-        41%, 94% { transform: scaleX(1); opacity: 1; }
-        100% { transform: scaleX(0.28); opacity: 0.5; }
-      }
-
-      /* Floating Monte Carlo pill highlight during Stage 3 */
-      .mc-pill-bg { animation: mcPillGlow 8s ease-in-out infinite; }
-      .mc-arc {
-        stroke-dasharray: 3.5 4.5;
-        animation: arcFlow 2.2s linear infinite;
-      }
-      @keyframes mcPillGlow {
-        0%, 46% { fill: #f4f4f5; stroke: #e4e4e7; }
-        54%, 74% { fill: #f0fdf4; stroke: #bbf7d0; }
-        82%, 100% { fill: #f4f4f5; stroke: #e4e4e7; }
-      }
-      @keyframes arcFlow {
-        from { stroke-dashoffset: 16; }
-        to   { stroke-dashoffset: 0; }
+      /* Stage 2: Feature signal hub pulse */
+      .sig-hub { animation: sigHub 8.4s ease-in-out infinite; }
+      @keyframes sigHub {
+        0%, 20% { fill: #71717a; }
+        26%, 40% { fill: #09090b; }
+        46%, 100% { fill: #71717a; }
       }
 
-      /* Stage 3: Dixon-Coles matrix scan & optimal 2-0 scoreline lock-in */
-      .cell-scan-a { animation: cellScanA 8s ease-in-out infinite; }
-      .cell-scan-b { animation: cellScanB 8s ease-in-out infinite; }
-      .cell-best   { animation: cellLockBest 8s ease-in-out infinite; }
-
-      @keyframes cellScanA {
-        0%, 48% { opacity: 0.55; }
-        53% { opacity: 1; }
-        60%, 100% { opacity: 0.72; }
+      /* Stage 3A: Tree ensemble bars calibrating */
+      .ens-bar-a { transform-origin: 454px 86px; animation: ensGrowA 8.4s ease-out infinite; }
+      .ens-bar-b { transform-origin: 454px 104px; animation: ensGrowB 8.4s ease-out infinite; }
+      @keyframes ensGrowA {
+        0%, 40% { transform: scaleX(0.35); opacity: 0.45; }
+        52%, 94% { transform: scaleX(1); opacity: 1; }
+        100% { transform: scaleX(0.35); opacity: 0.45; }
       }
-      @keyframes cellScanB {
-        0%, 52% { opacity: 0.55; }
-        57% { opacity: 1; }
-        64%, 100% { opacity: 0.72; }
-      }
-      @keyframes cellLockBest {
-        0%, 54% { stroke: #d4d4d8; stroke-width: 1; opacity: 0.65; }
-        61%, 95% { stroke: #09090b; stroke-width: 1.85; opacity: 1; }
-        100% { stroke: #d4d4d8; stroke-width: 1; opacity: 0.65; }
+      @keyframes ensGrowB {
+        0%, 43% { transform: scaleX(0.3); opacity: 0.45; }
+        55%, 94% { transform: scaleX(1); opacity: 1; }
+        100% { transform: scaleX(0.3); opacity: 0.45; }
       }
 
-      /* Stage 4: Live Projected Score & 1X2 bar reveal */
-      .score-reveal { animation: scorePop 8s ease-out infinite; }
-      .out-bar-h { transform-origin: 800px 180px; animation: outBarH 8s ease-out infinite; }
-      .out-bar-d { transform-origin: 912px 180px; animation: outBarD 8s ease-out infinite; }
-      .out-bar-a { transform-origin: 956px 180px; animation: outBarA 8s ease-out infinite; }
+      /* Stage 3B: Dixon-Coles optimal cell lock-in */
+      .dc-best { animation: dcLock 8.4s ease-in-out infinite; }
+      @keyframes dcLock {
+        0%, 44% { stroke: #cbd5e1; stroke-width: 1; fill: #dbeafe; }
+        52%, 94% { stroke: #09090b; stroke-width: 1.8; fill: #bfdbfe; }
+        100% { stroke: #cbd5e1; stroke-width: 1; fill: #dbeafe; }
+      }
 
-      @keyframes scorePop {
-        0%, 73% { opacity: 0.35; }
-        81%, 96% { opacity: 1; }
+      /* Stage 4 (Monte Carlo Hub): breathing emerald simulation dot */
+      .mc-dot { animation: mcDot 8.4s ease-in-out infinite; }
+      @keyframes mcDot {
+        0%, 58% { fill: #a1a1aa; }
+        63%, 78% { fill: #16a34a; }
+        84%, 100% { fill: #a1a1aa; }
+      }
+
+      /* Stage 5: Live Forecast reveal */
+      .out-score { animation: outScore 8.4s ease-out infinite; }
+      .out-bar   { transform-origin: 866px 167.5px; animation: outBar 8.4s ease-out infinite; }
+      @keyframes outScore {
+        0%, 76% { opacity: 0.35; }
+        84%, 96% { opacity: 1; }
         100% { opacity: 0.35; }
       }
-      @keyframes outBarH {
-        0%, 73% { transform: scaleX(0.2); opacity: 0.4; }
-        84%, 96% { transform: scaleX(1); opacity: 1; }
-        100% { transform: scaleX(0.2); opacity: 0.4; }
-      }
-      @keyframes outBarD {
-        0%, 75% { transform: scaleX(0.2); opacity: 0.4; }
+      @keyframes outBar {
+        0%, 76% { transform: scaleX(0.25); opacity: 0.4; }
         86%, 96% { transform: scaleX(1); opacity: 1; }
-        100% { transform: scaleX(0.2); opacity: 0.4; }
-      }
-      @keyframes outBarA {
-        0%, 77% { transform: scaleX(0.2); opacity: 0.4; }
-        88%, 96% { transform: scaleX(1); opacity: 1; }
-        100% { transform: scaleX(0.2); opacity: 0.4; }
+        100% { transform: scaleX(0.25); opacity: 0.4; }
       }
 
-      /* Live status dot subtle breathing */
-      .live-dot { animation: dotBreath 2.4s ease-in-out infinite; }
-      @keyframes dotBreath {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.38; }
-      }
-
-      /* Continuous whisper-quiet bottom pipeline progress sweep */
-      .progress-fill {
-        transform-origin: 34px 309.5px;
-        animation: progressSweep 8s linear infinite;
-      }
-      @keyframes progressSweep {
-        0%   { transform: scaleX(0.02); opacity: 0.85; }
-        94%  { transform: scaleX(1); opacity: 0.85; }
-        99%  { transform: scaleX(1); opacity: 0; }
-        100% { transform: scaleX(0.02); opacity: 0; }
-      }
-
-      /* Accessibility: respect reduced-motion preference */
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after {
           animation: none !important;
           opacity: 1 !important;
           transform: none !important;
         }
-        .pulse-1, .pulse-2, .pulse-3 { opacity: 0 !important; }
       }
     ]]></style>
   </defs>
 
-  <!-- Outer PitchOracle Slate-50 Surface Container -->
-  <rect x="1.5" y="1.5" width="1037" height="329" rx="22" fill="url(#canvasGrad)" stroke="#e4e4e7" stroke-width="1.25" />
+  <!-- Minimalist PitchOracle Canvas -->
+  <rect x="1.5" y="1.5" width="1037" height="313" rx="22" fill="url(#bgWash)" stroke="#e4e4e7" stroke-width="1.25" />
 
-  <!-- Top Editorial Header Strip -->
-  <g transform="translate(34, 22)">
-    <!-- PitchOracle Mark -->
-    <rect x="0" y="0" width="22" height="22" rx="6" fill="#09090b" />
-    <circle cx="11" cy="11" r="6.5" fill="none" stroke="#ffffff" stroke-width="1.3" />
-    <polygon points="11,7.5 14,9.8 12.9,13.5 9.1,13.5 8,9.8" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round" />
-    <text x="31" y="15" fill="#09090b" class="serif" font-size="14" font-weight="600" letter-spacing="-0.01em">PitchOracle</text>
-    <text x="118" y="14.5" fill="#d4d4d8" class="sans" font-size="12">·</text>
-    <text x="130" y="14.5" fill="#71717a" class="sans" font-size="10.5" font-weight="600" letter-spacing="0.08em">FORECAST ENGINE PIPELINE</text>
+  <!-- ====================================================================== -->
+  <!-- ARCHITECTURAL PIPELINE PATHS (WITH PARALLEL SPLIT + CONVERGENCE)       -->
+  <!-- ====================================================================== -->
+
+  <!-- Path 1: Match History -> Feature Store -->
+  <path id="path1" d="M 164 134 L 222 134" fill="none" stroke="#e4e4e7" stroke-width="1.6" />
+  <path class="wire-flow" d="M 164 134 L 222 134" fill="none" stroke="#a1a1aa" stroke-width="1.4" />
+
+  <!-- Path 2A & 2B: Feature Store splits smoothly into Tree Ensemble (top) & Dixon-Coles (bottom) -->
+  <path id="path2a" d="M 358 134 C 392 134, 396 86, 434 86" fill="none" stroke="#e4e4e7" stroke-width="1.6" />
+  <path class="wire-flow" d="M 358 134 C 392 134, 396 86, 434 86" fill="none" stroke="#a1a1aa" stroke-width="1.4" />
+
+  <path id="path2b" d="M 358 134 C 392 134, 396 182, 434 182" fill="none" stroke="#e4e4e7" stroke-width="1.6" />
+  <path class="wire-flow" d="M 358 134 C 392 134, 396 182, 434 182" fill="none" stroke="#a1a1aa" stroke-width="1.4" />
+
+  <!-- Path 3A & 3B: BOTH Tree Ensemble and Dixon-Coles converge directly into 10,000× Monte Carlo -->
+  <path id="path3a" d="M 594 86 C 626 86, 628 134, 654 134" fill="none" stroke="#e4e4e7" stroke-width="1.6" />
+  <path class="wire-flow" d="M 594 86 C 626 86, 628 134, 654 134" fill="none" stroke="#a1a1aa" stroke-width="1.4" />
+
+  <path id="path3b" d="M 594 182 C 626 182, 628 134, 654 134" fill="none" stroke="#e4e4e7" stroke-width="1.6" />
+  <path class="wire-flow" d="M 594 182 C 626 182, 628 134, 654 134" fill="none" stroke="#a1a1aa" stroke-width="1.4" />
+
+  <!-- Path 4: 10,000× Monte Carlo streams directly into Live Forecast -->
+  <path id="path4" d="M 796 134 L 844 134" fill="none" stroke="#e4e4e7" stroke-width="1.6" />
+  <path class="wire-flow" d="M 796 134 L 844 134" fill="none" stroke="#a1a1aa" stroke-width="1.4" />
+
+  <!-- Gliding SMIL Data Pulses along Exact Curved Paths (smoothly synced to 8.4s cycle) -->
+  <circle r="3.8" fill="#09090b">
+    <animateMotion dur="8.4s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.17;0.24;1" calcMode="linear">
+      <mpath href="#path1" />
+    </animateMotion>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.16;0.18;0.23;0.25;1" dur="8.4s" repeatCount="indefinite" />
+  </circle>
+
+  <circle r="3.6" fill="#4f83b8">
+    <animateMotion dur="8.4s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.37;0.44;1" calcMode="linear">
+      <mpath href="#path2a" />
+    </animateMotion>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.36;0.38;0.43;0.45;1" dur="8.4s" repeatCount="indefinite" />
+  </circle>
+
+  <circle r="3.6" fill="#1e40af">
+    <animateMotion dur="8.4s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.37;0.44;1" calcMode="linear">
+      <mpath href="#path2b" />
+    </animateMotion>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.36;0.38;0.43;0.45;1" dur="8.4s" repeatCount="indefinite" />
+  </circle>
+
+  <circle r="3.6" fill="#4f83b8">
+    <animateMotion dur="8.4s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.57;0.64;1" calcMode="linear">
+      <mpath href="#path3a" />
+    </animateMotion>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.56;0.58;0.63;0.65;1" dur="8.4s" repeatCount="indefinite" />
+  </circle>
+
+  <circle r="3.6" fill="#1e40af">
+    <animateMotion dur="8.4s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.57;0.64;1" calcMode="linear">
+      <mpath href="#path3b" />
+    </animateMotion>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.56;0.58;0.63;0.65;1" dur="8.4s" repeatCount="indefinite" />
+  </circle>
+
+  <circle r="3.8" fill="#16a34a">
+    <animateMotion dur="8.4s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.75;0.82;1" calcMode="linear">
+      <mpath href="#path4" />
+    </animateMotion>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.74;0.76;0.81;0.83;1" dur="8.4s" repeatCount="indefinite" />
+  </circle>
+
+  <!-- ====================================================================== -->
+  <!-- STAGE 1: MATCH HISTORY                                                 -->
+  <!-- ====================================================================== -->
+  <g filter="url(#softShadow)">
+    <rect class="ring-1" x="34" y="80" width="130" height="108" rx="16" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
   </g>
-
-  <!-- Floating Callout Pill (Inspired by editorial callout, styled in PitchOracle matte theme) -->
-  <path class="mc-arc" d="M 504 146 C 512 94, 536 52, 566 39" fill="none" stroke="#a1a1aa" stroke-width="1.35" stroke-linecap="round" />
-  <g transform="translate(568, 22)">
-    <rect class="mc-pill-bg" x="0" y="0" width="208" height="26" rx="13" fill="#f4f4f5" stroke="#e4e4e7" stroke-width="1" />
-    <circle class="live-dot" cx="15" cy="13" r="3.2" fill="#166534" />
-    <text x="26" y="16.8" fill="#18181b" class="mono" font-size="10.8" font-weight="600">10,000× Monte Carlo runs</text>
+  <!-- Ultra-clean chronological fixture strips -->
+  <g transform="translate(52, 102)">
+    <g class="mbar-1">
+      <rect x="0" y="0" width="94" height="16" rx="5" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.85" />
+      <rect x="9" y="6" width="46" height="4" rx="2" fill="#3f3f46" />
+      <circle cx="82" cy="8" r="3.5" fill="#16a34a" />
+    </g>
+    <g class="mbar-2" transform="translate(0, 24)">
+      <rect x="0" y="0" width="94" height="16" rx="5" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.85" />
+      <rect x="9" y="6" width="54" height="4" rx="2" fill="#52525b" />
+      <circle cx="82" cy="8" r="3.5" fill="#a1a1aa" />
+    </g>
+    <g class="mbar-3" transform="translate(0, 48)">
+      <rect x="0" y="0" width="94" height="16" rx="5" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.85" />
+      <rect x="9" y="6" width="38" height="4" rx="2" fill="#3f3f46" />
+      <circle cx="82" cy="8" r="3.5" fill="#16a34a" />
+    </g>
   </g>
+  <text x="99" y="254" text-anchor="middle" fill="#09090b" class="serif" font-size="15.5" font-weight="600">Match History</text>
+  <text x="99" y="274" text-anchor="middle" fill="#71717a" class="sans" font-size="12">Chronological fixtures</text>
 
-  <!-- Right Live Telemetry Pill -->
-  <g transform="translate(804, 22)">
-    <rect x="0" y="0" width="202" height="26" rx="13" fill="#ffffff" stroke="#e4e4e7" stroke-width="1" />
-    <text x="101" y="16.8" text-anchor="middle" fill="#52525b" class="mono" font-size="10.5" font-weight="500">6,416 matches · 17 ms</text>
+  <!-- ====================================================================== -->
+  <!-- STAGE 2: FEATURE STORE                                                 -->
+  <!-- ====================================================================== -->
+  <g filter="url(#softShadow)">
+    <rect class="ring-2" x="222" y="80" width="136" height="108" rx="16" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
+  </g>
+  <!-- Minimalist connected signal graph -->
+  <g stroke="#d4d4d8" stroke-width="1.5" stroke-linecap="round">
+    <line x1="258" y1="112" x2="290" y2="134" />
+    <line x1="322" y1="108" x2="290" y2="134" />
+    <line x1="262" y1="158" x2="290" y2="134" />
+    <line x1="320" y1="156" x2="290" y2="134" />
+    <line x1="258" y1="112" x2="322" y2="108" stroke-opacity="0.55" />
+  </g>
+  <circle cx="258" cy="112" r="4.5" fill="#52525b" />
+  <circle cx="322" cy="108" r="5" fill="#4f83b8" />
+  <circle class="sig-hub" cx="290" cy="134" r="6.5" fill="#09090b" />
+  <circle cx="262" cy="158" r="4.2" fill="#71717a" />
+  <circle cx="320" cy="156" r="4.8" fill="#1e40af" />
+
+  <text x="290" y="254" text-anchor="middle" fill="#09090b" class="serif" font-size="15.5" font-weight="600">Feature Store</text>
+  <text x="290" y="274" text-anchor="middle" fill="#71717a" class="sans" font-size="12">Pre-match Elo, xG &amp; form</text>
+
+  <!-- ====================================================================== -->
+  <!-- STAGE 3A (TOP): TREE ENSEMBLE                                          -->
+  <!-- ====================================================================== -->
+  <g filter="url(#softShadow)">
+    <rect class="ring-3" x="434" y="44" width="160" height="84" rx="14" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
+  </g>
+  <text x="454" y="68" fill="#09090b" class="serif" font-size="13.5" font-weight="600">Tree Ensemble</text>
+  <rect x="454" y="81" width="120" height="7.5" rx="3.75" fill="#f4f4f5" />
+  <g class="ens-bar-a">
+    <rect x="454" y="81" width="72" height="7.5" rx="3.75" fill="#5b92c7" />
+    <rect x="528" y="81" width="26" height="7.5" fill="#a1a1aa" />
+    <rect x="556" y="81" width="18" height="7.5" rx="3.75" fill="#1e40af" />
+  </g>
+  <rect x="454" y="99" width="120" height="7.5" rx="3.75" fill="#f4f4f5" />
+  <g class="ens-bar-b">
+    <rect x="454" y="99" width="60" height="7.5" rx="3.75" fill="#5b92c7" />
+    <rect x="516" y="99" width="32" height="7.5" fill="#a1a1aa" />
+    <rect x="550" y="99" width="24" height="7.5" rx="3.75" fill="#1e40af" />
   </g>
 
   <!-- ====================================================================== -->
-  <!-- CONNECTING WIRES + GLIDING SIGNAL PULSES                               -->
+  <!-- STAGE 3B (BOTTOM): DIXON-COLES POISSON                                 -->
   <!-- ====================================================================== -->
-  <!-- Wire 1 -> 2 (x=224..284) -->
-  <line x1="224" y1="146" x2="284" y2="146" stroke="#e4e4e7" stroke-width="1.6" />
-  <line class="flow-dash" x1="226" y1="146" x2="282" y2="146" stroke="#a1a1aa" stroke-width="1.4" />
-  <circle class="pulse-1" cx="228" cy="146" r="4" fill="#09090b" />
-
-  <!-- Wire 2 -> 3 (x=474..534) -->
-  <line x1="474" y1="146" x2="534" y2="146" stroke="#e4e4e7" stroke-width="1.6" />
-  <line class="flow-dash" x1="476" y1="146" x2="532" y2="146" stroke="#a1a1aa" stroke-width="1.4" />
-  <circle class="pulse-2" cx="478" cy="146" r="4" fill="#4f83b8" />
-
-  <!-- Wire 3 -> 4 (x=724..784) -->
-  <line x1="724" y1="146" x2="784" y2="146" stroke="#e4e4e7" stroke-width="1.6" />
-  <line class="flow-dash" x1="726" y1="146" x2="782" y2="146" stroke="#a1a1aa" stroke-width="1.4" />
-  <circle class="pulse-3" cx="728" cy="146" r="4" fill="#166534" />
-
-  <!-- ====================================================================== -->
-  <!-- STAGE 1: CHRONOLOGICAL MATCH FEEDS & FEATURE STORE                     -->
-  <!-- ====================================================================== -->
-  <g filter="url(#cardShadow)">
-    <rect class="card-ring-1" x="34" y="74" width="190" height="144" rx="16" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
+  <g filter="url(#softShadow)">
+    <rect class="ring-3" x="434" y="140" width="160" height="84" rx="14" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
   </g>
-  <text x="50" y="96" fill="#71717a" class="sans" font-size="9.5" font-weight="600" letter-spacing="0.07em">CHRONOLOGICAL STORE</text>
+  <text x="454" y="164" fill="#09090b" class="serif" font-size="13.5" font-weight="600">Dixon-Coles</text>
+  <!-- Ultra-clean 4x2 abstract scoreline tiles (zero text noise) -->
+  <g transform="translate(454, 174)">
+    <rect x="0"  y="0"  width="26" height="15" rx="4" fill="#f4f4f5" stroke="#e4e4e7" stroke-width="0.9" />
+    <rect x="31" y="0"  width="26" height="15" rx="4" fill="#eff6ff" stroke="#dbeafe" stroke-width="0.9" />
+    <rect x="62" y="0"  width="26" height="15" rx="4" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.9" />
+    <rect x="93" y="0"  width="26" height="15" rx="4" fill="#fafafa" stroke="#e4e4e7" stroke-width="0.9" />
 
-  <!-- Mini Match Feed Rows with PitchOracle W/D/L badges -->
-  <g class="feed-row-1" transform="translate(50, 108)">
-    <rect x="0" y="0" width="158" height="24" rx="6" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.85" />
-    <circle cx="12" cy="12" r="3.5" fill="#5b92c7" />
-    <text x="22" y="15.5" fill="#09090b" class="mono" font-size="10" font-weight="600">MCI 2–0 BHA</text>
-    <rect x="134" y="4.5" width="17" height="15" rx="4" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="0.9" />
-    <text x="142.5" y="15" text-anchor="middle" fill="#166534" class="mono" font-size="9" font-weight="700">W</text>
+    <rect class="dc-best" x="0" y="20" width="26" height="15" rx="4" fill="#bfdbfe" stroke="#09090b" stroke-width="1.7" />
+    <rect x="31" y="20" width="26" height="15" rx="4" fill="#dbeafe" stroke="#bfdbfe" stroke-width="0.9" />
+    <rect x="62" y="20" width="26" height="15" rx="4" fill="#e4e4e7" stroke="#d4d4d8" stroke-width="0.9" />
+    <rect x="93" y="20" width="26" height="15" rx="4" fill="#f4f4f5" stroke="#e4e4e7" stroke-width="0.9" />
   </g>
 
-  <g class="feed-row-2" transform="translate(50, 138)">
-    <rect x="0" y="0" width="158" height="24" rx="6" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.85" />
-    <circle cx="12" cy="12" r="3.5" fill="#d9383a" />
-    <text x="22" y="15.5" fill="#09090b" class="mono" font-size="10" font-weight="600">ARS 1–1 LIV</text>
-    <rect x="134" y="4.5" width="17" height="15" rx="4" fill="#f4f4f5" stroke="#e4e4e7" stroke-width="0.9" />
-    <text x="142.5" y="15" text-anchor="middle" fill="#52525b" class="mono" font-size="9" font-weight="700">D</text>
-  </g>
-
-  <g class="feed-row-3" transform="translate(50, 168)">
-    <rect x="0" y="0" width="158" height="24" rx="6" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.85" />
-    <circle cx="12" cy="12" r="3.5" fill="#1d4ed8" />
-    <text x="22" y="15.5" fill="#09090b" class="mono" font-size="10" font-weight="600">RMA 3–1 BAR</text>
-    <rect x="134" y="4.5" width="17" height="15" rx="4" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="0.9" />
-    <text x="142.5" y="15" text-anchor="middle" fill="#166534" class="mono" font-size="9" font-weight="700">W</text>
-  </g>
-
-  <text x="50" y="207" fill="#71717a" class="mono" font-size="9.5">28 zero-leakage signals</text>
-
-  <!-- Caption 1 -->
-  <text x="129" y="246" text-anchor="middle" fill="#09090b" class="serif" font-size="16" font-weight="600">1. Feature Store</text>
-  <text x="129" y="266" text-anchor="middle" fill="#52525b" class="sans" font-size="12">Live feeds update Elo, rolling</text>
-  <text x="129" y="283" text-anchor="middle" fill="#52525b" class="sans" font-size="12">xG &amp; H2H strictly pre-kickoff</text>
+  <text x="514" y="254" text-anchor="middle" fill="#09090b" class="serif" font-size="15.5" font-weight="600">Hybrid Models</text>
+  <text x="514" y="274" text-anchor="middle" fill="#71717a" class="sans" font-size="12">XGBoost, RF &amp; Bivariate Poisson</text>
 
   <!-- ====================================================================== -->
-  <!-- STAGE 2: TREE ENSEMBLE (XGBOOST + RANDOM FOREST)                       -->
+  <!-- STAGE 4 (CONVERGENCE HUB): 10,000× MONTE CARLO SIMULATIONS             -->
   <!-- ====================================================================== -->
-  <g filter="url(#cardShadow)">
-    <rect class="card-ring-2" x="284" y="74" width="190" height="144" rx="16" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
+  <g filter="url(#softShadow)">
+    <rect class="ring-mc" x="654" y="96" width="142" height="76" rx="16" fill="#ffffff" stroke="#d4d4d8" stroke-width="1.25" />
   </g>
-  <text x="300" y="96" fill="#71717a" class="sans" font-size="9.5" font-weight="600" letter-spacing="0.07em">SUPERVISED 1X2 MODELS</text>
+  <circle class="mc-dot" cx="690" cy="126" r="4" fill="#16a34a" />
+  <text x="702" y="130" fill="#09090b" class="mono" font-size="13" font-weight="700">10,000×</text>
+  <text x="725" y="152" text-anchor="middle" fill="#52525b" class="sans" font-size="11.5" font-weight="500">Monte Carlo</text>
 
-  <!-- XGBoost Mini Consensus Bar -->
-  <text x="300" y="116" fill="#09090b" class="sans" font-size="10.5" font-weight="600">XGBoost</text>
-  <text x="458" y="116" text-anchor="end" fill="#71717a" class="mono" font-size="9.5">40% wt</text>
-  <rect x="299" y="122" width="159" height="8" rx="4" fill="#f4f4f5" />
-  <g class="bar-xgb">
-    <rect x="299" y="122" width="102" height="8" rx="4" fill="#5b92c7" />
-    <rect x="403" y="122" width="33" height="8" fill="#a1a1aa" />
-    <rect x="438" y="122" width="20" height="8" rx="4" fill="#1e40af" />
-  </g>
-
-  <!-- Random Forest Mini Consensus Bar -->
-  <text x="300" y="152" fill="#09090b" class="sans" font-size="10.5" font-weight="600">Random Forest</text>
-  <text x="458" y="152" text-anchor="end" fill="#71717a" class="mono" font-size="9.5">25% wt</text>
-  <rect x="299" y="158" width="159" height="8" rx="4" fill="#f4f4f5" />
-  <g class="bar-rf">
-    <rect x="299" y="158" width="84" height="8" rx="4" fill="#5b92c7" />
-    <rect x="385" y="158" width="39" height="8" fill="#a1a1aa" />
-    <rect x="426" y="158" width="32" height="8" rx="4" fill="#1e40af" />
-  </g>
-
-  <!-- Calibration Badge -->
-  <rect x="299" y="180" width="159" height="24" rx="7" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.9" />
-  <text x="378.5" y="195.2" text-anchor="middle" fill="#18181b" class="mono" font-size="8.6" font-weight="600">Log Loss 0.9966 · RPS 0.207</text>
-
-  <!-- Caption 2 -->
-  <text x="379" y="246" text-anchor="middle" fill="#09090b" class="serif" font-size="16" font-weight="600">2. ML Ensemble</text>
-  <text x="379" y="266" text-anchor="middle" fill="#52525b" class="sans" font-size="12">Boosted trees &amp; 260 bagged</text>
-  <text x="379" y="283" text-anchor="middle" fill="#52525b" class="sans" font-size="12">trees calibrate 1X2 odds</text>
+  <text x="725" y="254" text-anchor="middle" fill="#09090b" class="serif" font-size="15.5" font-weight="600">Simulation</text>
+  <text x="725" y="274" text-anchor="middle" fill="#71717a" class="sans" font-size="12">Blends odds &amp; scorelines</text>
 
   <!-- ====================================================================== -->
-  <!-- STAGE 3: DIXON-COLES BIVARIATE POISSON MATRIX                          -->
+  <!-- STAGE 5: LIVE FORECAST                                                 -->
   <!-- ====================================================================== -->
-  <g filter="url(#cardShadow)">
-    <rect class="card-ring-3" x="534" y="74" width="190" height="144" rx="16" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
+  <g filter="url(#softShadow)">
+    <rect class="ring-4" x="844" y="80" width="162" height="108" rx="16" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
   </g>
-  <text x="550" y="96" fill="#71717a" class="sans" font-size="9.5" font-weight="600" letter-spacing="0.07em">DIXON-COLES 7×7 GRID</text>
-
-  <!-- Stylized 4x3 Excerpt of PitchOracle's Exact Scoreline Matrix -->
-  <g transform="translate(550, 106)">
-    <!-- Row 0 -->
-    <rect x="0"   y="0"  width="36" height="24" rx="5" fill="#f4f4f5" stroke="#e4e4e7" stroke-width="0.9" />
-    <text x="18"  y="15" text-anchor="middle" fill="#52525b" class="mono" font-size="8.8">0–0</text>
-    <rect x="41"  y="0"  width="36" height="24" rx="5" fill="#eff6ff" stroke="#dbeafe" stroke-width="0.9" />
-    <text x="59"  y="15" text-anchor="middle" fill="#1e40af" class="mono" font-size="8.8">0–1</text>
-    <rect x="82"  y="0"  width="36" height="24" rx="5" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.9" />
-    <text x="100" y="15" text-anchor="middle" fill="#71717a" class="mono" font-size="8.8">0–2</text>
-    <rect x="123" y="0"  width="35" height="24" rx="5" fill="#fafafa" stroke="#e4e4e7" stroke-width="0.9" />
-    <text x="140.5" y="15" text-anchor="middle" fill="#a1a1aa" class="mono" font-size="8.8">0–3</text>
-
-    <!-- Row 1 -->
-    <rect class="cell-scan-a" x="0" y="29" width="36" height="24" rx="5" fill="#dbeafe" stroke="#bfdbfe" stroke-width="0.9" />
-    <text x="18"  y="44" text-anchor="middle" fill="#0f172a" class="mono" font-size="8.8" font-weight="600">1–0</text>
-    <rect class="cell-scan-b" x="41" y="29" width="36" height="24" rx="5" fill="#e4e4e7" stroke="#d4d4d8" stroke-width="0.9" />
-    <text x="59"  y="44" text-anchor="middle" fill="#18181b" class="mono" font-size="8.8" font-weight="600">1–1</text>
-    <rect x="82"  y="29" width="36" height="24" rx="5" fill="#eff6ff" stroke="#dbeafe" stroke-width="0.9" />
-    <text x="100" y="44" text-anchor="middle" fill="#1e40af" class="mono" font-size="8.8">1–2</text>
-    <rect x="123" y="29" width="35" height="24" rx="5" fill="#f8fafc" stroke="#e4e4e7" stroke-width="0.9" />
-    <text x="140.5" y="44" text-anchor="middle" fill="#71717a" class="mono" font-size="8.8">1–3</text>
-
-    <!-- Row 2 (Optimal 2–0 cell locks in with crisp PitchOracle black ring) -->
-    <rect class="cell-best" x="0" y="58" width="36" height="24" rx="5" fill="#bfdbfe" stroke="#09090b" stroke-width="1.75" />
-    <text x="18"  y="73" text-anchor="middle" fill="#09090b" class="mono" font-size="9" font-weight="700">2–0</text>
-    <rect x="41"  y="58" width="36" height="24" rx="5" fill="#dbeafe" stroke="#bfdbfe" stroke-width="0.9" />
-    <text x="59"  y="73" text-anchor="middle" fill="#0f172a" class="mono" font-size="8.8" font-weight="600">2–1</text>
-    <rect x="82"  y="58" width="36" height="24" rx="5" fill="#f4f4f5" stroke="#e4e4e7" stroke-width="0.9" />
-    <text x="100" y="73" text-anchor="middle" fill="#52525b" class="mono" font-size="8.8">2–2</text>
-    <rect x="123" y="58" width="35" height="24" rx="5" fill="#fafafa" stroke="#e4e4e7" stroke-width="0.9" />
-    <text x="140.5" y="73" text-anchor="middle" fill="#a1a1aa" class="mono" font-size="8.8">2–3</text>
+  <!-- Distilled PitchOracle Score Centerpiece (zero numeric clutter) -->
+  <g class="out-score">
+    <text x="902" y="136" text-anchor="middle" fill="#09090b" class="serif" font-size="34" font-weight="600">2</text>
+    <rect x="892" y="143" width="20" height="2.8" rx="1.4" fill="#5b92c7" />
+    <text x="925" y="132" text-anchor="middle" fill="#d4d4d8" class="serif" font-size="24">:</text>
+    <text x="948" y="136" text-anchor="middle" fill="#09090b" class="serif" font-size="34" font-weight="600">0</text>
+    <rect x="938" y="143" width="20" height="2.8" rx="1.4" fill="#1e40af" />
+  </g>
+  <!-- Clean 1X2 bar -->
+  <rect x="866" y="164" width="118" height="7" rx="3.5" fill="#f4f4f5" />
+  <g class="out-bar">
+    <rect x="866" y="164" width="70" height="7" rx="3.5" fill="#5b92c7" />
+    <rect x="938" y="164" width="26" height="7" fill="#a1a1aa" />
+    <rect x="966" y="164" width="18" height="7" rx="3.5" fill="#1e40af" />
   </g>
 
-  <text x="550" y="207" fill="#71717a" class="mono" font-size="9.5">ρ = −0.085 · 35% meta wt</text>
-
-  <!-- Caption 3 -->
-  <text x="629" y="246" text-anchor="middle" fill="#09090b" class="serif" font-size="16" font-weight="600">3. Scoreline Matrix</text>
-  <text x="629" y="266" text-anchor="middle" fill="#52525b" class="sans" font-size="12">Bivariate Poisson resolves</text>
-  <text x="629" y="283" text-anchor="middle" fill="#52525b" class="sans" font-size="12">joint goal rates &amp; markets</text>
-
-  <!-- ====================================================================== -->
-  <!-- STAGE 4: LIVE FORECAST OUTPUT (MINI PITCHORACLE HERO CARD)             -->
-  <!-- ====================================================================== -->
-  <g filter="url(#cardShadow)">
-    <rect class="card-ring-4" x="784" y="74" width="222" height="144" rx="16" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.1" />
-  </g>
-  <text x="800" y="96" fill="#71717a" class="sans" font-size="9.5" font-weight="600" letter-spacing="0.07em">PROJECTED SCORELINE</text>
-
-  <!-- Mini Projected Score Display (Matches PitchOracle's exact centerpiece) -->
-  <g class="score-reveal">
-    <!-- Home TLA Badge -->
-    <rect x="800" y="109" width="34" height="34" rx="9" fill="#f8fafc" stroke="#e4e4e7" stroke-width="1" />
-    <circle cx="817" cy="126" r="12" fill="#5b92c7" fill-opacity="0.14" stroke="#5b92c7" stroke-width="1.3" />
-    <text x="817" y="129.5" text-anchor="middle" fill="#09090b" class="serif" font-size="8.5" font-weight="700">MCI</text>
-
-    <!-- Serif Score 2 : 0 -->
-    <text x="875" y="135" text-anchor="middle" fill="#09090b" class="serif" font-size="30" font-weight="600">2</text>
-    <rect x="866" y="140" width="18" height="2.6" rx="1.3" fill="#5b92c7" />
-    <text x="895" y="132" text-anchor="middle" fill="#d4d4d8" class="serif" font-size="22">:</text>
-    <text x="915" y="135" text-anchor="middle" fill="#09090b" class="serif" font-size="30" font-weight="600">0</text>
-    <rect x="906" y="140" width="18" height="2.6" rx="1.3" fill="#1e40af" />
-
-    <!-- Away TLA Badge -->
-    <rect x="956" y="109" width="34" height="34" rx="9" fill="#f8fafc" stroke="#e4e4e7" stroke-width="1" />
-    <circle cx="973" cy="126" r="12" fill="#1e40af" fill-opacity="0.14" stroke="#1e40af" stroke-width="1.3" />
-    <text x="973" y="129.5" text-anchor="middle" fill="#09090b" class="serif" font-size="8.5" font-weight="700">BHA</text>
-
-    <!-- xG Strip -->
-    <text x="895" y="162" text-anchor="middle" fill="#52525b" class="mono" font-size="9.5" font-weight="600">1.86 xG  ·  0.90 xG</text>
-  </g>
-
-  <!-- Live Animated 1X2 Distribution Bar -->
-  <rect x="800" y="176" width="190" height="8" rx="4" fill="#f4f4f5" />
-  <rect class="out-bar-h" x="800" y="176" width="112" height="8" rx="4" fill="#5b92c7" />
-  <rect class="out-bar-d" x="914" y="176" width="42" height="8" fill="#a1a1aa" />
-  <rect class="out-bar-a" x="958" y="176" width="32" height="8" rx="4" fill="#1e40af" />
-
-  <text x="800" y="201" fill="#4f83b8" class="mono" font-size="9.5" font-weight="700">59.8%</text>
-  <text x="895" y="201" text-anchor="middle" fill="#71717a" class="mono" font-size="9.5" font-weight="600">23.0%</text>
-  <text x="990" y="201" text-anchor="end" fill="#1e40af" class="mono" font-size="9.5" font-weight="700">17.2%</text>
-
-  <!-- Caption 4 -->
-  <text x="895" y="246" text-anchor="middle" fill="#09090b" class="serif" font-size="16" font-weight="600">4. Live Forecast</text>
-  <text x="895" y="266" text-anchor="middle" fill="#52525b" class="sans" font-size="12">Scorelines, simulated match</text>
-  <text x="895" y="283" text-anchor="middle" fill="#52525b" class="sans" font-size="12">stats, radar &amp; What-If sandbox</text>
-
-  <!-- Subtle Bottom Pipeline Cycle Progress Bar -->
-  <rect x="34" y="308" width="972" height="3" rx="1.5" fill="#e4e4e7" />
-  <g clip-path="url(#progressClip)">
-    <rect class="progress-fill" x="34" y="308" width="972" height="3" rx="1.5" fill="#09090b" />
-  </g>
+  <text x="925" y="254" text-anchor="middle" fill="#09090b" class="serif" font-size="15.5" font-weight="600">Live Forecast</text>
+  <text x="925" y="274" text-anchor="middle" fill="#71717a" class="sans" font-size="12">Score, odds &amp; match stats</text>
 </svg>

@@ -1,12 +1,16 @@
 <div align="center">
 
 # ⚽ PitchOracle
-### Quantitative Football Match Forecasting & Monte Carlo Simulation Engine
 
-A production machine learning and statistical modeling system forecasting match outcomes, exact scoreline probability distributions, in-game match metrics, and derivative markets across Europe's top five domestic leagues and the UEFA Champions League.
+### PitchOracle forecasts European football matches,<br/>models exact scorelines, and simulates every clash in real time.
 
-### 🌐 **[Try PitchOracle Live → pitchoracle-ml.vercel.app](https://pitchoracle-ml.vercel.app/)**
-*Select any European clash, inspect every cell of the 7×7 scoreline matrix, stress-test tactical "What-If" scenarios, and explore live league tables directly in your browser.*
+<br />
+
+<a href="https://pitchoracle-ml.vercel.app/">
+  <img src="docs/assets/live-demo-cta.svg" alt="Try the live forecast on PitchOracle" width="264" />
+</a>
+
+<br /><br />
 
 [![Live App](https://img.shields.io/badge/Live_App-pitchoracle--ml.vercel.app-15803d?style=flat&logo=vercel&logoColor=white)](https://pitchoracle-ml.vercel.app/)
 [![Backend](https://img.shields.io/badge/Backend-FastAPI_%C2%B7_Cloud_Run-2563eb?style=flat&logo=googlecloud&logoColor=white)](https://cloud.google.com/run)

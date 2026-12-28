@@ -589,6 +589,8 @@ body {
   border-radius: var(--radius-lg);
   padding: 1.85rem 2.1rem;
   box-shadow: var(--shadow-card);
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (max-width: 640px) {
@@ -1530,6 +1532,28 @@ body {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 0.45rem;
+}
+
+@media (max-width: 520px) {
+  .top-outcomes-strip {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .markets-bento {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .interval-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .h2h-kpi-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .matrix-inner {
+    overflow-x: auto;
+  }
+  .h2h-meeting-row {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
 }
 
 .top-score-pill {

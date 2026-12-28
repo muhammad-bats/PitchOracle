@@ -1,88 +1,97 @@
 <div align="center">
 
 # ⚽ PitchOracle
-### Quantitative Football Match Forecaster & Predictive Simulation Engine
+### Quantitative Football Match Forecasting & Monte Carlo Simulation Engine
 
-A machine learning and statistical forecasting platform predicting match outcomes, exact scoreline probability distributions, in-game match metrics, and secondary markets across Europe's top five domestic leagues and the UEFA Champions League.
+A production machine learning and statistical modeling system forecasting match outcomes, exact scoreline probability distributions, in-game match metrics, and derivative markets across Europe's top five domestic leagues and the UEFA Champions League.
 
 ### 🌐 **[Try PitchOracle Live → pitchoracle-ml.vercel.app](https://pitchoracle-ml.vercel.app/)**
-*Explore upcoming marquee fixtures, run real-time match simulations, test "What-If" tactical scenarios, and inspect live league standings directly in your browser.*
+*Select any European clash, inspect every cell of the 7×7 scoreline matrix, stress-test tactical "What-If" scenarios, and explore live league tables directly in your browser.*
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-pitchoracle--ml.vercel.app-16a34a?style=flat&logo=vercel&logoColor=white)](https://pitchoracle-ml.vercel.app/)
-[![Google Cloud Run](https://img.shields.io/badge/Backend-Google_Cloud_Run-4285F4?style=flat&logo=googlecloud&logoColor=white)](https://cloud.google.com/run)
-[![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![XGBoost](https://img.shields.io/badge/XGBoost-2.0+-EB5424?style=flat&logo=xgboost&logoColor=white)](https://xgboost.readthedocs.io/)
-[![Scikit-Learn](https://img.shields.io/badge/Scikit--Learn-1.4+-F7931E?style=flat&logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
+[![Live App](https://img.shields.io/badge/Live_App-pitchoracle--ml.vercel.app-15803d?style=flat&logo=vercel&logoColor=white)](https://pitchoracle-ml.vercel.app/)
+[![Backend](https://img.shields.io/badge/Backend-FastAPI_%C2%B7_Cloud_Run-2563eb?style=flat&logo=googlecloud&logoColor=white)](https://cloud.google.com/run)
+[![Ensemble](https://img.shields.io/badge/Ensemble-XGBoost_%C2%B7_RF_%C2%B7_Dixon--Coles-0f172a?style=flat&logo=xgboost&logoColor=white)](https://xgboost.readthedocs.io/)
+[![Simulation](https://img.shields.io/badge/Simulation-10%2C000%C3%97_Monte_Carlo-0f766e?style=flat&logo=python&logoColor=white)](https://www.python.org/)
+
+<br />
+
+<a href="https://pitchoracle-ml.vercel.app/">
+  <img src="docs/assets/hero-match-center.png" alt="PitchOracle Match Center — Live Match Forecast & 1X2 Probability Distribution" width="100%" />
+</a>
 
 </div>
 
 ---
 
-## 📌 Overview
+## 📊 Performance & Scale at a Glance
 
-Football outcomes are governed by low scoring rates, Poisson overdispersion, draw correlation, and non-stationary club form. **PitchOracle** tackles this with a hybrid modeling pipeline:
+| Historical Dataset | Feature Pipeline | Out-of-Time Validation *(1,123 holdout matches)* | Runtime Performance |
+| :---: | :---: | :---: | :---: |
+| **6,416** real matches<br/>**6** competitions · **4** seasons | **28** pre-match features<br/>Strict chronological ordering | **0.9966** Ensemble Log Loss<br/>**0.2072** Ranked Probability Score | **17 ms** median inference<br/>**10,000** Monte Carlo runs / query |
 
-- **Zero-Leakage Feature Store**: Computes 28 strictly pre-match rolling features chronologically across 6,000+ historical matches.
-- **Hybrid ML + Statistical Ensemble**: Blends **XGBoost** (40%), **Random Forest** (25%), and a **Dixon-Coles Bivariate Poisson** model (35%) with a **10,000-iteration Monte Carlo simulator**.
-- **Live Data Ingestion**: Automatically synchronizes completed current-season matches from verified European match feeds (`football-data.co.uk`) and retrains on demand.
-- **Production Cloud Architecture**: Frontend served via **Vercel** edge network, backed by a **FastAPI + ML** engine on **Google Cloud Run**.
-
----
-
-## 🏆 Competitions Covered
-
-| Competition | Code | Region | Active Clubs |
-| :--- | :---: | :--- | :---: |
-| **Premier League** | `PL` | England | 20 |
-| **La Liga** | `PD` | Spain | 20 |
-| **Bundesliga** | `BL1` | Germany | 18 |
-| **Serie A** | `SA` | Italy | 20 |
-| **Ligue 1** | `FL1` | France | 18 |
-| **UEFA Champions League** | `CL` | Europe | 36 |
+> **Competitions Covered:** Premier League (`PL`, 20 clubs) · La Liga (`PD`, 20) · Bundesliga (`BL1`, 18) · Serie A (`SA`, 20) · Ligue 1 (`FL1`, 18) · UEFA Champions League (`CL`, 36)
 
 ---
 
-## ✨ Key Features
+## How it works
 
-- **Match Center & Marquee Fixtures**: Searchable club selectors, upcoming marquee fixture drawer, calibrated 1X2 win/draw/loss probabilities with fair odds, and projected scorelines with decomposed expected goals ($xG_{\text{home}}, xG_{\text{away}}$).
-- **Interactive 7×7 Scoreline Matrix**: Full `0-0` to `6-6` probability heatmap where clicking any scoreline opens a detailed breakdown of exact probability, implied decimal/American odds, and goal differential context.
-- **10,000× Monte Carlo Match Dynamics**: Simulated possession, shots, shots on target, big chances, corners, fouls, cards, and a 15-minute goal arrival probability timeline.
-- **Secondary Markets**: Derived Over/Under (1.5, 2.5, 3.5 goals) and Both Teams To Score (BTTS) probabilities.
-- **Tactical Radar & Head-to-Head Ledger**: Five-axis club attribute comparison (attack, defense, possession, pressing, Elo momentum) alongside chronological H2H meeting history and dominance stats.
-- **"What-If" Scenario Sandbox**: Interactive controls to shift match tempo, inject home/away form momentum, or neutralize home advantage for neutral-ground finals.
-- **Live League Standings & Sync**: Full division tables (`P`, `W`, `D`, `L`, `GF`, `GA`, `GD`, `Pts`, `xG`, `xGA`, `Elo`, and 5-match rolling form) with automatic boot sync, promotion/relegation discovery, and one-click **Sync Data** retraining.
+<p align="center">
+  <img src="docs/assets/how-it-works.svg" alt="How PitchOracle works: Match feeds flow into a 28-feature chronological store, an XGBoost and Random Forest ensemble, a Dixon-Coles 7x7 scoreline matrix with 10,000 Monte Carlo runs, and the live interactive forecast." width="100%" />
+</p>
+
+Completed European match records stream into a strictly chronological feature store that updates club Elo, rolling expected goals, venue splits, and head-to-head dominance prior to every kickoff. Boosted trees and random forests calibrate three-way outcome probabilities, which blend with a Dixon-Coles bivariate Poisson model and 10,000 Monte Carlo simulations to produce exact scorelines, goal markets, and full match statistics.
 
 ---
 
-## 🧠 Modeling Methodology
+## ✨ Interactive Capabilities
 
-```
-Verified Match Feeds (football-data.co.uk) ─▶ Historical CSV DB (>6,000 matches)
-                                                        │
-                                                        ▼
-                                      Chronological Feature Store (28 features)
-                                         ┌──────────────┴──────────────┐
-                                         ▼                             ▼
-                            Tree Ensemble (XGBoost + RF)   Dixon-Coles Poisson + 10k Monte Carlo
-                                         └──────────────┬──────────────┘
-                                                        ▼
-                                     Calibrated Meta-Ensemble ─▶ FastAPI ─▶ Web UI
-```
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="https://pitchoracle-ml.vercel.app/">
+        <img src="docs/assets/matrix-and-consensus.png" alt="Interactive 7x7 Exact Scoreline Matrix with Statistical Pop-up and Model Consensus" width="100%" />
+      </a>
+      <sub><strong>Interactive 7×7 Scoreline Matrix &amp; Sub-Model Consensus</strong><br/>Click any scoreline for exact probability, raw Poisson comparison, fair odds, and simulation frequency.</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="https://pitchoracle-ml.vercel.app/">
+        <img src="docs/assets/league-standings.png" alt="Live European League Standings with xG, Elo, and Rolling Form" width="100%" />
+      </a>
+      <sub><strong>Real-Time League Standings &amp; Form Ledger</strong><br/>Full division tables with xG, xGA, dynamic club Elo, 5-match form badges, and one-click fixture forecasting.</sub>
+    </td>
+  </tr>
+</table>
 
-### 1. Chronological Feature Engineering & Elo
-When evaluating match $k$, the feature store strictly accesses matches $1, \dots, k-1$ (rolling 5/10-match PPG, goals, xG/xGA, venue-specific rates, shots, SOT, and H2H dominance). Club ratings update after every match via a goal-margin-weighted Elo formulation:
+- **Match Center & Marquee Fixtures**: Searchable club pickers, overlay marquee fixture drawer across all 6 competitions, calibrated `1X2` probabilities with fair odds, and projected scorelines paired with decomposed expected goals ($xG_{\text{home}}, xG_{\text{away}}$).
+- **7×7 Exact Scoreline Matrix (`0–0` to `6–6`)**: Full joint probability heatmap where every cell opens a detailed statistical popover showing Ensemble Probability, independent Poisson baseline, Fair Odds, rank out of 49 outcomes, and simulated hit counts across 10,000 runs.
+- **Simulated Match Dynamics & Goal Timing**: Monte Carlo projections for possession, total shots, shots on target, big chances, corners, pass accuracy, fouls, cards, and 15-minute goal arrival windows (`0'–15'` through `76'–90+'`).
+- **Derivative Markets, Tactical Radar & H2H**: Over/Under (`1.5`, `2.5`, `3.5`), Both Teams To Score (`BTTS`), Double Chance (`1X`, `X2`), six-axis club attribute radar, explainable pre-match forecast drivers, and historical head-to-head records.
+- **"What-If" Scenario Sandbox**: Real-time sliders to shift home/away form momentum, increase or dampen tactical tempo, or strip home-ground advantage for neutral-venue knockouts and finals.
+- **Autonomous Live Sync**: Concurrent ingestion of current-season domestic match feeds from `football-data.co.uk` with automatic promotion/relegation club discovery, non-blocking boot refresh, and on-demand **Sync Data** retraining.
+
+---
+
+## 🧠 Quantitative & Statistical Methodology
+
+### 1. Zero-Leakage Chronological Feature Store & Dynamic Elo
+To prevent lookahead bias, match $k$ is evaluated strictly from historical matches $1, \dots, k-1$ across 28 engineered features (rolling 5- and 10-match PPG, goals, xG/xGA, venue-specific home/away rates, shots, SOT, Elo momentum, and H2H dominance). Club Elo updates after every completed fixture via a goal-margin-weighted formulation:
 
 $$\Delta R = K \cdot \left(0.7 \ln(|GF - GA| + 1) + 0.65\right) \cdot (S - E)$$
 
-where $K = 20.0$, $S \in \{1.0, 0.5, 0.0\}$ is the realized outcome, and $E$ is the logistic expected score adjusted for home advantage (+55 Elo points).
+where $K = 20.0$, $S \in \{1.0, 0.5, 0.0\}$ is the realized result, and $E$ is the logistic expected score adjusted for home advantage (+55 Elo points). In out-of-time feature attribution, **Club Elo Differential (16.2%)**, **Home/Away Elo (13.1%)**, **Rolling L5 xG/xGA (13.5%)**, and **H2H Dominance (8.3%)** carry the highest predictive weight.
 
-### 2. Tree-Based 1X2 Classifiers
-- **XGBoost (`XGBClassifier`)**: `multi:softprob` objective modeling non-linear interactions across Elo differentials, momentum, and attacking/defensive matchups.
-- **Random Forest (`RandomForestClassifier`)**: 260 bagged trees constraining variance on tight fixtures.
+### 2. Out-of-Time Validated Meta-Ensemble
+Models train on the earliest 82% of chronological fixtures (`5,113` matches) and validate strictly on the most recent 18% (`1,123` unseen future matches), with a 180-match burn-in period:
 
-### 3. Dixon-Coles Bivariate Poisson & Monte Carlo Simulation
-To correct standard independent Poisson models—which underpredict low-scoring draws ($0\text{--}0, 1\text{--}1$) and tight margins ($1\text{--}0, 0\text{--}1$)—PitchOracle applies the **Dixon & Coles (1997)** correlation adjustment with $\rho = -0.085$:
+| Model Component | Weight | Out-of-Time Log Loss | Role in Ensemble |
+| :--- | :---: | :---: | :--- |
+| **XGBoost (`XGBClassifier`)** | `40%` | `1.0014` | Non-linear feature interactions via `multi:softprob` |
+| **Random Forest (260 trees)** | `25%` | `0.9976` | Variance reduction across evenly matched fixtures |
+| **Dixon-Coles Bivariate Poisson** | `35%` | — | Parametric goal-scoring rates & joint scoreline geometry |
+| **Calibrated Meta-Ensemble** | **`100%`** | **`0.9966`** *(RPS `0.2072`)* | Outperforms standalone tree models on proper scoring rules |
+
+### 3. Dixon-Coles Bivariate Poisson & 10,000× Monte Carlo Simulation
+Independent Poisson models underestimate low-scoring draws ($0\text{--}0, 1\text{--}1$) and narrow victories ($1\text{--}0, 0\text{--}1$). PitchOracle applies the **Dixon & Coles (1997)** correlation adjustment ($\rho = -0.085$) over expected goal rates ($\lambda_x, \lambda_y$) normalized against each league's empirical xG baseline:
 
 $$P(X=x, Y=y) = \tau_{\lambda_x, \lambda_y}(x, y) \cdot \frac{\lambda_x^x e^{-\lambda_x}}{x!} \cdot \frac{\lambda_y^y e^{-\lambda_y}}{y!}$$
 
@@ -94,22 +103,22 @@ $$\tau(x, y) = \begin{cases}
 1 & \text{otherwise} 
 \end{cases}$$
 
-Expected goal rates ($\lambda_x, \lambda_y$) then drive **10,000 Monte Carlo simulations** per fixture to produce calibrated exact scorelines, goal markets, and in-game match statistics.
+Calibrated goal rates align smoothly with the meta-ensemble's outcome balance (using bounded diagonal calibration to prevent artificial `1–1` draw inflation in lopsided fixtures) and drive **10,000 vectorized Monte Carlo runs** per request.
 
 ---
 
-## 🏗️ Tech Stack & API
+## 🏗️ Production Systems Architecture
 
-| Layer | Stack |
-| :--- | :--- |
-| **Machine Learning** | `XGBoost`, `scikit-learn`, `SciPy`, `NumPy`, `Pandas` |
-| **Backend & Cloud** | `FastAPI`, `Uvicorn`, `Pydantic v2` (Google Cloud Run) |
-| **Frontend** | HTML5, CSS3, Vanilla ES6+ (Vercel Edge Network) |
+| Layer | Technology | Engineering Responsibility |
+| :--- | :--- | :--- |
+| **ML & Simulation** | `XGBoost` · `scikit-learn` · `SciPy` · `NumPy` · `Pandas` | 28-feature chronological store, dual tree classifiers, vectorized Dixon-Coles matrix, 10k Monte Carlo engine |
+| **Backend & Cloud** | `FastAPI` · `Uvicorn` · `Pydantic v2` · **Google Cloud Run** | Async REST API, non-blocking background boot sync (`lifespan`), parallel `ThreadPoolExecutor` feed ingestion, SHA-256 `.joblib` model cache, thread-safe in-memory response caching |
+| **Edge Frontend** | HTML5 · CSS3 · Vanilla ES6+ · **Vercel** | Zero-framework fast client, dynamic club color normalization, interactive SVG radar & matrix modals, edge-level `/api/*` reverse proxy eliminating CORS preflight overhead |
 
-**Core REST Endpoints:** `GET /api/health` · `GET /api/leagues` · `GET /api/teams` · `GET /api/fixtures` · `GET /api/standings/{league_code}` · `POST /api/predict` · `GET /api/model-metrics` · `POST /api/sync-data`
+**REST API Surface:** `GET /api/health` · `GET /api/leagues` · `GET /api/teams` · `GET /api/fixtures` · `GET /api/standings/{league_code}` · `POST /api/predict` · `GET /api/model-metrics` · `POST /api/sync-data`
 
 ---
 
 ## ⚖️ Attribution
 
-Match data sourced from [football-data.co.uk](https://www.football-data.co.uk/). Bivariate goal modeling grounded in Dixon & Coles (1997), *Modelling Association Football Scores and Inefficiencies in the Football Betting Market*.
+Historical and current-season match records sourced from [football-data.co.uk](https://www.football-data.co.uk/). Bivariate scoreline modeling grounded in Dixon & Coles (1997), *Modelling Association Football Scores and Inefficiencies in the Football Betting Market*.

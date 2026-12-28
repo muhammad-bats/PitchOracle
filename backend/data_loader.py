@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -379,6 +380,8 @@ CSV_NAME_MAP: Dict[str, str] = {
 }
 
 _DYNAMIC_CLUBS_REGISTRY: Dict[str, Dict[str, Any]] = {}
+_DATASET_CACHE: Dict[str, Any] = {"sig": None, "df": None}
+_LEAGUE_CLUBS_CACHE: Dict[Tuple[str, str, Any], List[Dict[str, Any]]] = {}
 
 
 def get_current_season_label(now: Optional[datetime] = None) -> str:
@@ -470,11 +473,15 @@ def get_clubs_dict() -> Dict[str, Dict[str, Any]]:
     return clubs
 
 
-def get_league_clubs(league_code: str, season: Optional[str] = None) -> List[Dict[str, Any]]:
+def get_league_clubs(
+    league_code: str,
+    season: Optional[str] = None,
+    df: Optional[pd.DataFrame] = None,
+) -> List[Dict[str, Any]]:
     """
     Return all active clubs participating in the specified competition for the specified season.
     Dynamically extracts the clubs from matches played in that season so promoted/relegated clubs
-    accurately reflect real-world divisions.
+    accurately reflect real-world divisions. Uses in-memory cache keyed by CSV signature.
     """
     clubs = get_clubs_dict()
     if season is None:
@@ -484,11 +491,20 @@ def get_league_clubs(league_code: str, season: Optional[str] = None) -> List[Dic
         res = [c for c in clubs.values() if c["ucl_participant"]]
         return sorted(res, key=lambda x: -x["base_elo"])
 
-    # If historical matches CSV exists, extract actual clubs that played in this league this season
+    csv_sig = None
     if HISTORICAL_CSV_PATH.exists():
+        st = HISTORICAL_CSV_PATH.stat()
+        csv_sig = (st.st_mtime_ns, st.st_size)
+
+    cache_key = (league_code, season, csv_sig)
+    if df is None and cache_key in _LEAGUE_CLUBS_CACHE:
+        return _LEAGUE_CLUBS_CACHE[cache_key]
+
+    # Extract actual clubs that played in this league this season using cached DataFrame
+    if df is not None or HISTORICAL_CSV_PATH.exists():
         try:
-            df = pd.read_csv(HISTORICAL_CSV_PATH)
-            sub = df[(df["league"] == league_code) & (df["season"] == season)]
+            source_df = df if df is not None else generate_multi_season_dataset(force=False)
+            sub = source_df[(source_df["league"] == league_code) & (source_df["season"] == season)]
             if not sub.empty:
                 active_names = set(sub["home_team"].unique()) | set(sub["away_team"].unique())
                 active_clubs = []
@@ -497,7 +513,10 @@ def get_league_clubs(league_code: str, season: Optional[str] = None) -> List[Dic
                         active_clubs.append(clubs[name])
                     else:
                         active_clubs.append(register_dynamic_club(name, league_code))
-                return sorted(active_clubs, key=lambda x: -x["base_elo"])
+                sorted_clubs = sorted(active_clubs, key=lambda x: -x["base_elo"])
+                if df is None:
+                    _LEAGUE_CLUBS_CACHE[cache_key] = sorted_clubs
+                return sorted_clubs
         except Exception:
             pass
 
@@ -509,33 +528,142 @@ def get_league_clubs(league_code: str, season: Optional[str] = None) -> List[Dic
 def generate_multi_season_dataset(force: bool = False) -> pd.DataFrame:
     """
     Load or build the multi-season historical CSV database (`backend/data/historical_matches.csv`)
-    covering PL, PD, BL1, SA, FL1, and CL.
+    covering PL, PD, BL1, SA, FL1, and CL. Cached in memory by file mtime+size.
     """
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     if HISTORICAL_CSV_PATH.exists() and not force:
+        st = HISTORICAL_CSV_PATH.stat()
+        sig = (st.st_mtime_ns, st.st_size)
+        if _DATASET_CACHE["sig"] == sig and _DATASET_CACHE["df"] is not None:
+            return _DATASET_CACHE["df"]
+
         df = pd.read_csv(HISTORICAL_CSV_PATH)
         known = get_clubs_dict()
         for col in ("home_team", "away_team"):
             for name, lg in zip(df[col], df["league"]):
                 if str(name) not in known:
                     register_dynamic_club(str(name), str(lg))
+        _DATASET_CACHE["sig"] = sig
+        _DATASET_CACHE["df"] = df
         return df
 
     from backend.build_real_dataset import download_real_matches
-    return download_real_matches()
+    df = download_real_matches()
+    if HISTORICAL_CSV_PATH.exists():
+        st = HISTORICAL_CSV_PATH.stat()
+        _DATASET_CACHE["sig"] = (st.st_mtime_ns, st.st_size)
+        _DATASET_CACHE["df"] = df
+    return df
 
 
-def sync_live_football_data_uk(seasons: Optional[List[str]] = None) -> Dict[str, Any]:
+def _fetch_single_league_csv(
+    fd_code: str,
+    lg_code: str,
+    active_season_code: str,
+    active_season_label: str,
+    timeout: float = 4.5,
+) -> Tuple[str, List[Dict[str, Any]], Optional[str]]:
+    """Fetch and parse one league's current-season CSV from football-data.co.uk."""
+    url = f"https://www.football-data.co.uk/mmz4281/{active_season_code}/{fd_code}.csv"
+    records: List[Dict[str, Any]] = []
+    try:
+        resp = requests.get(url, timeout=timeout)
+        if resp.status_code != 200 or len(resp.text) < 200:
+            return lg_code, [], None
+        raw_df = pd.read_csv(io.StringIO(resp.text))
+        for row in raw_df.to_dict("records"):
+            raw_home = str(row.get("HomeTeam", "")).strip()
+            raw_away = str(row.get("AwayTeam", "")).strip()
+            if not raw_home or not raw_away or raw_home == "nan" or raw_away == "nan":
+                continue
+            if pd.isna(row.get("FTHG")) or pd.isna(row.get("FTAG")):
+                continue
+
+            home_name = CSV_NAME_MAP.get(raw_home, raw_home)
+            away_name = CSV_NAME_MAP.get(raw_away, raw_away)
+
+            fthg = int(row["FTHG"])
+            ftag = int(row["FTAG"])
+            ftr = str(row.get("FTR", "D" if fthg == ftag else ("H" if fthg > ftag else "A"))).strip()
+
+            raw_date = str(row.get("Date", ""))
+            try:
+                parsed_dt = pd.to_datetime(raw_date, dayfirst=True).strftime("%Y-%m-%d")
+            except Exception:
+                parsed_dt = datetime.now().strftime("%Y-%m-%d")
+
+            hs = int(row["HS"]) if not pd.isna(row.get("HS")) else max(fthg + 3, 12)
+            as_ = int(row["AS"]) if not pd.isna(row.get("AS")) else max(ftag + 3, 10)
+            hst = int(row["HST"]) if not pd.isna(row.get("HST")) else max(fthg, int(hs * 0.36))
+            ast = int(row["AST"]) if not pd.isna(row.get("AST")) else max(ftag, int(as_ * 0.35))
+
+            hthg = int(row["HTHG"]) if not pd.isna(row.get("HTHG")) else int(fthg * 0.45)
+            htag = int(row["HTAG"]) if not pd.isna(row.get("HTAG")) else int(ftag * 0.45)
+
+            hc = int(row["HC"]) if not pd.isna(row.get("HC")) else 5
+            ac = int(row["AC"]) if not pd.isna(row.get("AC")) else 4
+            hf = int(row["HF"]) if not pd.isna(row.get("HF")) else 11
+            af = int(row["AF"]) if not pd.isna(row.get("AF")) else 12
+            hy = int(row["HY"]) if not pd.isna(row.get("HY")) else 2
+            ay = int(row["AY"]) if not pd.isna(row.get("AY")) else 2
+            hr = int(row["HR"]) if not pd.isna(row.get("HR")) else 0
+            ar = int(row["AR"]) if not pd.isna(row.get("AR")) else 0
+
+            h_xg = round(hst * 0.28 + (hs - hst) * 0.05 + fthg * 0.25, 2)
+            a_xg = round(ast * 0.28 + (as_ - ast) * 0.05 + ftag * 0.25, 2)
+
+            records.append(
+                {
+                    "date": parsed_dt,
+                    "season": active_season_label,
+                    "league": lg_code,
+                    "matchday": 1,
+                    "home_team": home_name,
+                    "away_team": away_name,
+                    "fthg": fthg,
+                    "ftag": ftag,
+                    "ftr": ftr,
+                    "hthg": hthg,
+                    "htag": htag,
+                    "home_xg": h_xg,
+                    "away_xg": a_xg,
+                    "home_possession": 52.0,
+                    "away_possession": 48.0,
+                    "hs": hs,
+                    "as": as_,
+                    "hst": hst,
+                    "ast": ast,
+                    "hc": hc,
+                    "ac": ac,
+                    "hf": hf,
+                    "af": af,
+                    "hy": hy,
+                    "ay": ay,
+                    "hr": hr,
+                    "ar": ar,
+                }
+            )
+        return lg_code, records, f"{lg_code}-{active_season_code} ({len(records)} games)"
+    except Exception as e:
+        print(f"Sync warning for {lg_code}: {e}")
+        return lg_code, [], None
+
+
+def sync_live_football_data_uk(
+    seasons: Optional[List[str]] = None,
+    timeout: float = 4.5,
+) -> Dict[str, Any]:
     """
-    Extract, parse, and persist updated match data for the CURRENT active season
+    Concurrently extract, parse, and persist updated match data for the CURRENT active season
     from football-data.co.uk into `backend/data/historical_matches.csv`.
-    Only data from the current season is updated, preserving all past chronological seasons.
+    Preserves all historical seasons and any current-season leagues whose feed timed out.
     """
     active_season_label = get_current_season_label()
     active_season_code = get_current_season_code()
 
     clubs_dict = get_clubs_dict()
     synced_sources: List[str] = []
+    synced_leagues: set[str] = set()
     current_season_matches: List[Dict[str, Any]] = []
 
     league_files = [
@@ -546,122 +674,75 @@ def sync_live_football_data_uk(seasons: Optional[List[str]] = None) -> Dict[str,
         ("F1", "FL1"),
     ]
 
-    for fd_code, lg_code in league_files:
-        url = f"https://www.football-data.co.uk/mmz4281/{active_season_code}/{fd_code}.csv"
-        try:
-            resp = requests.get(url, timeout=7)
-            if resp.status_code != 200 or len(resp.text) < 200:
-                continue
-            raw_df = pd.read_csv(io.StringIO(resp.text))
-            count_lg = 0
-            for _, row in raw_df.iterrows():
-                raw_home = str(row.get("HomeTeam", "")).strip()
-                raw_away = str(row.get("AwayTeam", "")).strip()
-                if not raw_home or not raw_away or raw_home == "nan" or raw_away == "nan":
-                    continue
-                if pd.isna(row.get("FTHG")) or pd.isna(row.get("FTAG")):
-                    continue
+    # Fetch all 5 European domestic feeds in parallel
+    with ThreadPoolExecutor(max_workers=len(league_files)) as executor:
+        futures = {
+            executor.submit(
+                _fetch_single_league_csv, fd_code, lg_code, active_season_code, active_season_label, timeout
+            ): lg_code
+            for fd_code, lg_code in league_files
+        }
+        results_by_lg: Dict[str, Tuple[List[Dict[str, Any]], Optional[str]]] = {}
+        for fut in as_completed(futures):
+            lg_code, recs, src_label = fut.result()
+            results_by_lg[lg_code] = (recs, src_label)
 
-                home_name = CSV_NAME_MAP.get(raw_home, raw_home)
-                away_name = CSV_NAME_MAP.get(raw_away, raw_away)
+    # Collect in deterministic league order and register any newly promoted clubs
+    for _, lg_code in league_files:
+        recs, src_label = results_by_lg.get(lg_code, ([], None))
+        if recs and src_label:
+            for r in recs:
+                if r["home_team"] not in clubs_dict:
+                    clubs_dict[r["home_team"]] = register_dynamic_club(r["home_team"], lg_code)
+                if r["away_team"] not in clubs_dict:
+                    clubs_dict[r["away_team"]] = register_dynamic_club(r["away_team"], lg_code)
+            current_season_matches.extend(recs)
+            synced_leagues.add(lg_code)
+            synced_sources.append(src_label)
 
-                if home_name not in clubs_dict:
-                    clubs_dict[home_name] = register_dynamic_club(home_name, lg_code)
-                if away_name not in clubs_dict:
-                    clubs_dict[away_name] = register_dynamic_club(away_name, lg_code)
-
-                fthg = int(row["FTHG"])
-                ftag = int(row["FTAG"])
-                ftr = str(row.get("FTR", "D" if fthg == ftag else ("H" if fthg > ftag else "A"))).strip()
-
-                raw_date = str(row.get("Date", ""))
-                try:
-                    parsed_dt = pd.to_datetime(raw_date, dayfirst=True).strftime("%Y-%m-%d")
-                except Exception:
-                    parsed_dt = datetime.now().strftime("%Y-%m-%d")
-
-                hs = int(row["HS"]) if not pd.isna(row.get("HS")) else max(fthg + 3, 12)
-                as_ = int(row["AS"]) if not pd.isna(row.get("AS")) else max(ftag + 3, 10)
-                hst = int(row["HST"]) if not pd.isna(row.get("HST")) else max(fthg, int(hs * 0.36))
-                ast = int(row["AST"]) if not pd.isna(row.get("AST")) else max(ftag, int(as_ * 0.35))
-
-                hthg = int(row["HTHG"]) if not pd.isna(row.get("HTHG")) else int(fthg * 0.45)
-                htag = int(row["HTAG"]) if not pd.isna(row.get("HTAG")) else int(ftag * 0.45)
-
-                hc = int(row["HC"]) if not pd.isna(row.get("HC")) else 5
-                ac = int(row["AC"]) if not pd.isna(row.get("AC")) else 4
-                hf = int(row["HF"]) if not pd.isna(row.get("HF")) else 11
-                af = int(row["AF"]) if not pd.isna(row.get("AF")) else 12
-                hy = int(row["HY"]) if not pd.isna(row.get("HY")) else 2
-                ay = int(row["AY"]) if not pd.isna(row.get("AY")) else 2
-                hr = int(row["HR"]) if not pd.isna(row.get("HR")) else 0
-                ar = int(row["AR"]) if not pd.isna(row.get("AR")) else 0
-
-                h_xg = round(hst * 0.28 + (hs - hst) * 0.05 + fthg * 0.25, 2)
-                a_xg = round(ast * 0.28 + (as_ - ast) * 0.05 + ftag * 0.25, 2)
-
-                current_season_matches.append(
-                    {
-                        "date": parsed_dt,
-                        "season": active_season_label,
-                        "league": lg_code,
-                        "matchday": 1,
-                        "home_team": home_name,
-                        "away_team": away_name,
-                        "fthg": fthg,
-                        "ftag": ftag,
-                        "ftr": ftr,
-                        "hthg": hthg,
-                        "htag": htag,
-                        "home_xg": h_xg,
-                        "away_xg": a_xg,
-                        "home_possession": 52.0,
-                        "away_possession": 48.0,
-                        "hs": hs,
-                        "as": as_,
-                        "hst": hst,
-                        "ast": ast,
-                        "hc": hc,
-                        "ac": ac,
-                        "hf": hf,
-                        "af": af,
-                        "hy": hy,
-                        "ay": ay,
-                        "hr": hr,
-                        "ar": ar,
-                    }
-                )
-                count_lg += 1
-            synced_sources.append(f"{lg_code}-{active_season_code} ({count_lg} games)")
-        except Exception as e:
-            print(f"Sync warning for {lg_code}: {e}")
-            continue
-
-    # Load existing CSV database and preserve all historical seasons (2023/24, 2024/25, 2025/26) and UCL
+    # Preserve all historical seasons, UCL, and any current-season leagues whose feed failed/timed out
     if HISTORICAL_CSV_PATH.exists():
         existing_df = pd.read_csv(HISTORICAL_CSV_PATH)
-        historical_df = existing_df[existing_df["season"] != active_season_label]
-        # Keep existing CL matches from the current season if any
-        current_cl = existing_df[(existing_df["season"] == active_season_label) & (existing_df["league"] == "CL")]
+        prev_row_count = len(existing_df)
+        keep_mask = (existing_df["season"] != active_season_label) | (~existing_df["league"].isin(synced_leagues))
+        preserved_df = existing_df[keep_mask]
     else:
-        historical_df = pd.DataFrame()
-        current_cl = pd.DataFrame()
+        existing_df = pd.DataFrame()
+        prev_row_count = 0
+        preserved_df = pd.DataFrame()
 
     if current_season_matches:
         new_active_df = pd.DataFrame(current_season_matches)
-        all_dfs = [historical_df, new_active_df]
-        if not current_cl.empty:
-            all_dfs.append(current_cl)
-        merged = pd.concat(all_dfs, ignore_index=True)
+        merged = pd.concat([preserved_df, new_active_df], ignore_index=True)
         merged = merged.drop_duplicates(
             subset=["season", "league", "home_team", "away_team", "date"], keep="last"
         )
         merged = merged.sort_values(["date", "league"]).reset_index(drop=True)
-        merged.to_csv(HISTORICAL_CSV_PATH, index=False)
+
+        # Detect whether the dataset actually changed to avoid unnecessary retraining
+        data_changed = True
+        if not existing_df.empty and len(merged) == prev_row_count:
+            try:
+                old_sorted = existing_df.sort_values(["date", "league", "home_team", "away_team"]).reset_index(drop=True)
+                new_sorted = merged.sort_values(["date", "league", "home_team", "away_team"]).reset_index(drop=True)
+                data_changed = not old_sorted[["date", "season", "league", "home_team", "away_team", "fthg", "ftag"]].equals(
+                    new_sorted[["date", "season", "league", "home_team", "away_team", "fthg", "ftag"]]
+                )
+            except Exception:
+                data_changed = True
+
+        if data_changed or not HISTORICAL_CSV_PATH.exists():
+            merged.to_csv(HISTORICAL_CSV_PATH, index=False)
+            _DATASET_CACHE["sig"] = None
+            _DATASET_CACHE["df"] = None
+            _LEAGUE_CLUBS_CACHE.clear()
+
         return {
             "status": "synced",
             "active_season": active_season_label,
             "newly_processed_rows": len(new_active_df),
+            "added_matches": max(0, len(merged) - prev_row_count),
+            "data_changed": data_changed,
             "total_matches_in_csv": len(merged),
             "synced_sources": synced_sources,
             "last_synced_at": datetime.now().isoformat(timespec="seconds"),
@@ -671,18 +752,23 @@ def sync_live_football_data_uk(seasons: Optional[List[str]] = None) -> Dict[str,
         "status": "up_to_date",
         "active_season": active_season_label,
         "newly_processed_rows": 0,
-        "total_matches_in_csv": len(historical_df),
+        "added_matches": 0,
+        "data_changed": False,
+        "total_matches_in_csv": prev_row_count,
         "synced_sources": synced_sources,
         "last_synced_at": datetime.now().isoformat(timespec="seconds"),
     }
 
 
-def get_upcoming_fixtures(league_code: Optional[str] = None) -> List[Dict[str, Any]]:
+def get_upcoming_fixtures(
+    league_code: Optional[str] = None,
+    df: Optional[pd.DataFrame] = None,
+) -> List[Dict[str, Any]]:
     """
     Dynamically generate upcoming matchday fixtures for each competition
     using active season clubs and scheduling next matchday clashes.
     """
-    df = generate_multi_season_dataset(force=False)
+    source_df = df if df is not None else generate_multi_season_dataset(force=False)
     current_season = get_current_season_label()
     base_date = datetime.now()
 
@@ -696,8 +782,8 @@ def get_upcoming_fixtures(league_code: Optional[str] = None) -> List[Dict[str, A
     )
 
     for lg in target_leagues:
-        active_clubs = get_league_clubs(lg, season=current_season)
-        sub = df[(df["league"] == lg) & (df["season"] == current_season)]
+        active_clubs = get_league_clubs(lg, season=current_season, df=source_df)
+        sub = source_df[(source_df["league"] == lg) & (source_df["season"] == current_season)]
 
         # Determine next matchday based on completed games
         if not sub.empty:

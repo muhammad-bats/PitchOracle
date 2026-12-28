@@ -6,8 +6,9 @@ and serves the interactive frontend application.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,19 +18,28 @@ from pydantic import BaseModel, Field
 
 from backend.data_loader import (
     LEAGUES,
-    get_clubs_dict,
-    get_league_clubs,
-    get_upcoming_fixtures,
     sync_live_football_data_uk,
 )
 from backend.ml.predictor import MatchPredictorEngine
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
+# Initialize engine immediately from bundled CSV + cached models (zero network blocking on boot)
+predictor_engine = MatchPredictorEngine(auto_sync_on_boot=False)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Trigger live current-season sync in a non-blocking background thread after startup
+    predictor_engine.start_background_boot_sync()
+    yield
+
+
 app = FastAPI(
     title="PitchOracle — Football Match Forecaster & Score Predictor API",
     description="Hybrid ML Ensemble (XGBoost + Random Forest + Dixon-Coles Monte Carlo) across Premier League, La Liga, Bundesliga, Serie A, Ligue 1 & Champions League.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -39,9 +49,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Initialize global predictor engine on startup (automatically syncs new data into CSV DB on boot)
-predictor_engine = MatchPredictorEngine(auto_sync_on_boot=True)
 
 
 class PredictRequest(BaseModel):
@@ -61,77 +68,35 @@ def health_check() -> Dict[str, Any]:
         "engine": "XGBoost + Random Forest + Dixon-Coles Monte Carlo",
         "leagues": list(LEAGUES.keys()),
         "total_matches_indexed": predictor_engine.metrics.get("total_historical_matches", 0),
+        "sync_in_progress": predictor_engine.sync_in_progress,
         "last_sync": predictor_engine.last_sync_summary,
     }
 
 
 @app.get("/api/leagues")
 def list_leagues() -> Dict[str, Any]:
-    leagues_out: List[Dict[str, Any]] = []
-    for code, meta in LEAGUES.items():
-        clubs = get_league_clubs(code)
-        leagues_out.append(
-            {
-                **meta,
-                "team_count": len(clubs),
-            }
-        )
-    return {"leagues": leagues_out}
+    return {"leagues": predictor_engine.get_cached_leagues()}
 
 
 @app.get("/api/teams")
 def list_teams(league: Optional[str] = Query(None, description="Filter by competition code")) -> Dict[str, Any]:
-    if league and league != "ALL":
-        if league not in LEAGUES:
-            raise HTTPException(status_code=404, detail=f"Unknown league code: {league}")
-        clubs = get_league_clubs(league)
-    else:
-        clubs = sorted(get_clubs_dict().values(), key=lambda x: -x["base_elo"])
-
-    enriched = [predictor_engine.feature_store.get_team_profile(c["name"]) for c in clubs]
-    return {"teams": enriched}
+    if league and league != "ALL" and league not in LEAGUES:
+        raise HTTPException(status_code=404, detail=f"Unknown league code: {league}")
+    return {"teams": predictor_engine.get_cached_teams(league)}
 
 
 @app.get("/api/fixtures")
 def list_fixtures(league: Optional[str] = Query("ALL", description="Competition filter")) -> Dict[str, Any]:
-    raw_fixtures = get_upcoming_fixtures(league)
-    enriched_fixtures: List[Dict[str, Any]] = []
-
-    for fix in raw_fixtures:
-        pred = predictor_engine.predict_fixture(
-            home_team=fix["home_team"],
-            away_team=fix["away_team"],
-            league_code=fix["league"],
-            simulations=2500,
-        )
-        enriched_fixtures.append(
-            {
-                **fix,
-                "home_elo": pred["fixture"]["home_team"]["current_elo"],
-                "away_elo": pred["fixture"]["away_team"]["current_elo"],
-                "home_form": pred["fixture"]["home_team"]["form_last_5"],
-                "away_form": pred["fixture"]["away_team"]["form_last_5"],
-                "probabilities": pred["probabilities"]["ensemble"],
-                "most_likely_score": pred["predicted_score"]["most_likely"]["score"],
-                "most_likely_prob": pred["predicted_score"]["most_likely"]["probability"],
-                "expected_home_goals": pred["predicted_score"]["expected_home_goals"],
-                "expected_away_goals": pred["predicted_score"]["expected_away_goals"],
-                "over_2_5": pred["markets"]["over_2_5"],
-                "btts_yes": pred["markets"]["btts_yes"],
-            }
-        )
-
-    return {"fixtures": enriched_fixtures}
+    return {"fixtures": predictor_engine.get_cached_fixtures(league)}
 
 
 @app.get("/api/standings/{league_code}")
 def get_standings(league_code: str) -> Dict[str, Any]:
     if league_code not in LEAGUES:
         raise HTTPException(status_code=404, detail=f"Unknown league: {league_code}")
-    table = predictor_engine.feature_store.get_league_standings(league_code)
     return {
         "league": LEAGUES[league_code],
-        "standings": table,
+        "standings": predictor_engine.get_cached_standings(league_code),
     }
 
 
@@ -190,9 +155,12 @@ def sync_data_and_retrain(
 ) -> Dict[str, Any]:
     sync_res = sync_live_football_data_uk()
     predictor_engine.last_sync_summary = sync_res
-    metrics = predictor_engine.reload_data_and_retrain(force_regenerate=False)
+    if sync_res.get("data_changed"):
+        metrics = predictor_engine.reload_data_and_retrain(force_regenerate=False)
+    else:
+        metrics = predictor_engine.metrics
     target_lg = league if (league and league != "ALL" and league in LEAGUES) else "PL"
-    standings = predictor_engine.feature_store.get_league_standings(target_lg)
+    standings = predictor_engine.get_cached_standings(target_lg)
     return {
         "sync": sync_res,
         "metrics": metrics,

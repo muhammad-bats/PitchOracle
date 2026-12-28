@@ -11,11 +11,14 @@ const state = {
   teams: [],
   fixtures: [],
   selectedFixtureId: null,
-  currentHomeTeam: "Arsenal",
-  currentAwayTeam: "Manchester City",
+  currentHomeTeam: "Manchester City",
+  currentAwayTeam: "Arsenal",
   currentMatchLeague: "PL",
   lastPrediction: null,
   activeMatrixCell: null,
+  predictRequestSeq: 0,
+  predictAbort: null,
+  toastTimer: null,
   whatIf: {
     homeBoost: 0.0,
     awayBoost: 0.0,
@@ -23,6 +26,20 @@ const state = {
     neutralVenue: false,
   },
 };
+
+function showToast(message, isError = false) {
+  const toast = document.getElementById("app-toast");
+  if (!toast) return;
+  if (state.toastTimer) clearTimeout(state.toastTimer);
+  toast.textContent = message;
+  toast.classList.toggle("error", isError);
+  toast.classList.add("show");
+  toast.setAttribute("aria-hidden", "false");
+  state.toastTimer = setTimeout(() => {
+    toast.classList.remove("show");
+    toast.setAttribute("aria-hidden", "true");
+  }, 3200);
+}
 
 function hexToRgb(hex) {
   const clean = (hex || "#0f172a").replace("#", "").trim();
@@ -161,21 +178,23 @@ function closeAllCustomDropdowns() {
 
 async function initApp() {
   bindUIEvents();
+  // Fire core metadata, clubs, and initial hero prediction concurrently (never blocked by 36-fixture batch)
+  const fixturesPromise = loadFixtures("ALL").catch(() => {});
   await Promise.all([
     loadLeagues(),
     loadTeams("ALL"),
-    loadFixtures("ALL"),
+    runPrediction(),
   ]);
-
-  if (state.fixtures.length > 0) {
-    const first = state.fixtures[0];
-    state.selectedFixtureId = first.id;
-    state.currentHomeTeam = first.home_team;
-    state.currentAwayTeam = first.away_team;
-    state.currentMatchLeague = first.league;
-    syncCustomDropdowns();
+  await fixturesPromise;
+  if (state.fixtures.length > 0 && !state.selectedFixtureId) {
+    const match = state.fixtures.find(
+      (f) => f.home_team === state.currentHomeTeam && f.away_team === state.currentAwayTeam
+    );
+    if (match) {
+      state.selectedFixtureId = match.id;
+      renderFixturesList();
+    }
   }
-  await runPrediction();
 }
 
 function bindUIEvents() {
@@ -199,8 +218,13 @@ function bindUIEvents() {
       closeAllCustomDropdowns();
 
       if (targetView === "standings") {
-        const lg = state.activeLeague === "ALL" ? "PL" : state.activeLeague;
-        await loadStandings(lg);
+        if (state.activeLeague === "ALL") {
+          state.activeLeague = "PL";
+        }
+        renderLeaguePills();
+        await loadStandings(state.activeLeague);
+      } else {
+        renderLeaguePills();
       }
     });
   });
@@ -306,19 +330,28 @@ function bindUIEvents() {
     label.textContent = "Syncing…";
     try {
       const targetLg = state.activeLeague === "ALL" ? "PL" : state.activeLeague;
-      await fetch(`/api/sync-data?league=${targetLg}`, { method: "POST" });
+      const syncRes = await fetch(`/api/sync-data?league=${targetLg}`, { method: "POST" });
+      if (!syncRes.ok) throw new Error(`HTTP ${syncRes.status}`);
+      const syncPayload = await syncRes.json();
       await Promise.all([
         loadTeams(state.activeLeague),
         loadFixtures(state.activeLeague),
         loadStandings(targetLg),
       ]);
       await runPrediction();
+      const total = syncPayload?.sync?.total_matches_in_csv;
+      const added = syncPayload?.sync?.added_matches || 0;
+      const msg = added > 0
+        ? `Synced +${added} new matches · ${total?.toLocaleString() || ""} total indexed`
+        : `Data up to date · ${total?.toLocaleString() || ""} matches indexed`;
+      showToast(msg);
       label.textContent = "Updated";
       setTimeout(() => {
         btn.disabled = false;
         label.textContent = "Sync Data";
       }, 1800);
     } catch (err) {
+      showToast("Sync failed — please try again shortly", true);
       btn.disabled = false;
       label.textContent = "Sync Data";
     }
@@ -447,25 +480,28 @@ async function loadLeagues() {
 
 function renderLeaguePills() {
   const container = document.getElementById("league-pills-container");
+  const isStandings = state.activeView === "standings";
   const allPill = `
-    <button class="league-pill ${state.activeLeague === "ALL" ? "active" : ""}" data-league="ALL">
+    <button class="league-pill ${state.activeLeague === "ALL" && !isStandings ? "active" : ""}" data-league="ALL" ${isStandings ? 'disabled aria-disabled="true" title="Select a specific competition to view its table"' : ""}>
       All Leagues
     </button>
   `;
   const pills = state.leagues
-    .map(
-      (lg) => `
+    .map((lg) => {
+      const displayName = lg.code === "CL" ? "Champions League" : lg.name;
+      return `
       <button class="league-pill ${state.activeLeague === lg.code ? "active" : ""}" data-league="${lg.code}">
-        <span>${lg.flag}</span> ${lg.name}
+        <span>${lg.flag}</span> ${displayName}
       </button>
-    `
-    )
+    `;
+    })
     .join("");
 
   container.innerHTML = allPill + pills;
 
   container.querySelectorAll(".league-pill").forEach((pill) => {
     pill.addEventListener("click", async () => {
+      if (pill.disabled) return;
       const code = pill.dataset.league;
       state.activeLeague = code;
 
@@ -473,18 +509,27 @@ function renderLeaguePills() {
       setFixturesSheetOpen(false);
       renderLeaguePills();
 
-      await loadTeams(code);
-      await loadFixtures(code);
+      const heroCard = document.getElementById("hero-card");
+      if (state.activeView === "match-center" && heroCard) {
+        heroCard.classList.add("is-loading");
+      }
 
       if (state.activeView === "standings") {
-        await loadStandings(code === "ALL" ? "PL" : code);
-      } else if (state.fixtures.length > 0) {
-        const first = state.fixtures[0];
-        state.selectedFixtureId = first.id;
-        state.currentHomeTeam = first.home_team;
-        state.currentAwayTeam = first.away_team;
-        state.currentMatchLeague = first.league;
-        syncCustomDropdowns();
+        await Promise.all([
+          loadStandings(code === "ALL" ? "PL" : code),
+          loadTeams(code),
+          loadFixtures(code),
+        ]);
+      } else {
+        await Promise.all([loadTeams(code), loadFixtures(code)]);
+        if (state.fixtures.length > 0) {
+          const first = state.fixtures[0];
+          state.selectedFixtureId = first.id;
+          state.currentHomeTeam = first.home_team;
+          state.currentAwayTeam = first.away_team;
+          state.currentMatchLeague = first.league;
+          syncCustomDropdowns();
+        }
         await runPrediction();
       }
     });
@@ -579,6 +624,16 @@ function renderFixturesList() {
 }
 
 async function runPrediction() {
+  const reqId = ++state.predictRequestSeq;
+  if (state.predictAbort) {
+    state.predictAbort.abort();
+  }
+  const controller = new AbortController();
+  state.predictAbort = controller;
+
+  const heroCard = document.getElementById("hero-card");
+  if (heroCard) heroCard.classList.add("is-loading");
+
   const payload = {
     home_team: state.currentHomeTeam,
     away_team: state.currentAwayTeam,
@@ -589,15 +644,26 @@ async function runPrediction() {
     neutral_venue: state.whatIf.neutralVenue,
   };
 
-  const res = await fetch("/api/predict", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) return;
-  const pred = await res.json();
-  state.lastPrediction = pred;
-  renderForecastDashboard(pred);
+  try {
+    const res = await fetch("/api/predict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    if (!res.ok || reqId !== state.predictRequestSeq) return;
+    const pred = await res.json();
+    if (reqId !== state.predictRequestSeq) return;
+    state.lastPrediction = pred;
+    renderForecastDashboard(pred);
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    showToast("Unable to load forecast — retrying may help", true);
+  } finally {
+    if (reqId === state.predictRequestSeq && heroCard) {
+      heroCard.classList.remove("is-loading");
+    }
+  }
 }
 
 function renderForecastDashboard(pred) {
@@ -712,13 +778,14 @@ function renderScoreHeatmap(predictedScore, home, away, colors) {
       }
       const isBest = hg === bestH && ag === bestA;
       html += `
-        <div class="hm-cell ${isBest ? "best-score" : ""}"
+        <button type="button" class="hm-cell ${isBest ? "best-score" : ""}"
              data-hg="${hg}" data-ag="${ag}" data-prob="${prob}"
              style="background:${bg}"
+             aria-label="${home.short_name} ${hg} to ${ag} ${away.short_name}, ${prob.toFixed(1)} percent probability"
              title="Click to inspect ${home.short_name} ${hg} – ${ag} ${away.short_name} (${prob}%)">
           <div class="hm-score-lbl">${hg}–${ag}</div>
           <div class="hm-prob-lbl">${prob.toFixed(1)}%</div>
-        </div>
+        </button>
       `;
     }
   }
@@ -832,6 +899,7 @@ function openScorelinePopup(hg, ag, predictedScore, home, away, colors) {
 
   popup.classList.add("open");
   popup.setAttribute("aria-hidden", "false");
+  popup.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 function renderModelConsensus(probabilities, markets, homeShort, awayShort, colors) {

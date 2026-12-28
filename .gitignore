@@ -13,6 +13,7 @@ env/
 
 # Runtime Artifacts & Caches
 backend/models/*.joblib
+backend/models/metrics_cache.json
 backend/data/cache/
 *.log
 

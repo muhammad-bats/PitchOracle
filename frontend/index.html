@@ -37,7 +37,7 @@
       </nav>
 
       <div class="topbar-actions">
-        <button class="btn-secondary-quiet" id="btn-sync-data" title="Refresh historical CSV data and retrain models">
+        <button class="btn-secondary-quiet" id="btn-sync-data" title="Refresh historical CSV data and retrain models" aria-label="Sync Data">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
             <path d="M3 3v5h5"></path>
@@ -165,11 +165,11 @@
         </div>
 
         <!-- Hero Forecast Block -->
-        <div class="surface-card hero-card" id="hero-card">
+        <div class="surface-card hero-card is-loading" id="hero-card">
           <div class="hero-meta-bar">
             <span class="meta-competition" id="hero-league-badge">Premier League</span>
             <span class="meta-dot">•</span>
-            <span class="meta-stadium" id="hero-stadium">Emirates Stadium</span>
+            <span class="meta-stadium" id="hero-stadium">Loading venue…</span>
             <span class="meta-dot">•</span>
             <span class="meta-sim">10,000 Simulations</span>
           </div>
@@ -179,9 +179,9 @@
             <div class="club-column home">
               <div class="club-monogram-wrap" id="home-crest-box"></div>
               <div class="club-identity">
-                <h1 class="club-title" id="hero-home-name">Arsenal</h1>
+                <h1 class="club-title" id="hero-home-name">Manchester City</h1>
                 <div class="club-submeta">
-                  <span class="elo-tag" id="hero-home-elo">Elo 1965</span>
+                  <span class="elo-tag" id="hero-home-elo">Elo —</span>
                   <div class="form-dots" id="hero-home-form"></div>
                 </div>
               </div>
@@ -194,27 +194,27 @@
               </div>
               <div class="projected-score-main">
                 <div class="projected-digit-col">
-                  <span class="projected-digit" id="hero-pred-home-goals">1</span>
+                  <span class="projected-digit" id="hero-pred-home-goals">–</span>
                   <span class="projected-team-bar" id="hero-pred-home-bar"></span>
                 </div>
                 <span class="projected-score-sep">:</span>
                 <div class="projected-digit-col">
-                  <span class="projected-digit" id="hero-pred-away-goals">1</span>
+                  <span class="projected-digit" id="hero-pred-away-goals">–</span>
                   <span class="projected-team-bar" id="hero-pred-away-bar"></span>
                 </div>
               </div>
               <div class="projected-score-meta">
-                <span class="projected-prob-badge" id="hero-pred-score-prob">11.2% Exact Probability</span>
+                <span class="projected-prob-badge" id="hero-pred-score-prob">Calculating forecast…</span>
               </div>
               <div class="projected-xg-strip">
                 <div class="xg-side">
                   <span class="xg-label">Home xG</span>
-                  <span class="xg-val" id="hero-home-xg">1.82</span>
+                  <span class="xg-val" id="hero-home-xg">—</span>
                 </div>
                 <div class="xg-vertical-rule"></div>
                 <div class="xg-side">
                   <span class="xg-label">Away xG</span>
-                  <span class="xg-val" id="hero-away-xg">1.14</span>
+                  <span class="xg-val" id="hero-away-xg">—</span>
                 </div>
               </div>
             </div>
@@ -223,9 +223,9 @@
             <div class="club-column away">
               <div class="club-monogram-wrap" id="away-crest-box"></div>
               <div class="club-identity">
-                <h1 class="club-title" id="hero-away-name">Manchester City</h1>
+                <h1 class="club-title" id="hero-away-name">Arsenal</h1>
                 <div class="club-submeta">
-                  <span class="elo-tag" id="hero-away-elo">Elo 1985</span>
+                  <span class="elo-tag" id="hero-away-elo">Elo —</span>
                   <div class="form-dots" id="hero-away-form"></div>
                 </div>
               </div>
@@ -236,22 +236,22 @@
           <div class="outcome-distribution">
             <div class="outcome-labels">
               <div class="outcome-col">
-                <span class="outcome-name" id="prob-label-home">Arsenal</span>
-                <span class="outcome-value" id="prob-val-home">46.2%</span>
+                <span class="outcome-name" id="prob-label-home">Home Win</span>
+                <span class="outcome-value" id="prob-val-home">—</span>
               </div>
               <div class="outcome-col center">
                 <span class="outcome-name">Draw</span>
-                <span class="outcome-value draw-ink" id="prob-val-draw">24.8%</span>
+                <span class="outcome-value draw-ink" id="prob-val-draw">—</span>
               </div>
               <div class="outcome-col right">
-                <span class="outcome-name" id="prob-label-away">Man City</span>
-                <span class="outcome-value" id="prob-val-away">29.0%</span>
+                <span class="outcome-name" id="prob-label-away">Away Win</span>
+                <span class="outcome-value" id="prob-val-away">—</span>
               </div>
             </div>
             <div class="outcome-bar-track">
-              <div class="outcome-segment home" id="bar-fill-home" style="width: 46.2%"></div>
-              <div class="outcome-segment draw" id="bar-fill-draw" style="width: 24.8%"></div>
-              <div class="outcome-segment away" id="bar-fill-away" style="width: 29.0%"></div>
+              <div class="outcome-segment home" id="bar-fill-home" style="width: 33.3%"></div>
+              <div class="outcome-segment draw" id="bar-fill-draw" style="width: 33.4%"></div>
+              <div class="outcome-segment away" id="bar-fill-away" style="width: 33.3%"></div>
             </div>
           </div>
 
@@ -459,6 +459,9 @@
     </section>
 
   </main>
+
+  <!-- Minimalist Status Toast -->
+  <div class="app-toast" id="app-toast" role="status" aria-live="polite" aria-hidden="true"></div>
 
   <script src="/static/app.js"></script>
 </body>

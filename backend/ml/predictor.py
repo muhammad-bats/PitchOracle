@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import ctypes
 import glob
+import hashlib
+import json
 import os
 import sys
+import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
 import numpy as np
@@ -45,14 +48,20 @@ except Exception:
     HAS_XGBOOST = False
 
 from backend.data_loader import (
+    HISTORICAL_CSV_PATH,
     LEAGUES,
     generate_multi_season_dataset,
     get_clubs_dict,
+    get_league_clubs,
+    get_upcoming_fixtures,
     sync_live_football_data_uk,
 )
 from backend.ml.features import FEATURE_COLUMNS, FEATURE_LABELS, FeatureStore
 
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
+METRICS_CACHE_PATH = MODELS_DIR / "metrics_cache.json"
+CACHE_SCHEMA_VERSION = 2
+_GOALS_RANGE = np.arange(7)
 
 
 def _dixon_coles_tau(x: int, y: int, lam_x: float, lam_y: float, rho: float = -0.09) -> float:
@@ -68,32 +77,174 @@ def _dixon_coles_tau(x: int, y: int, lam_x: float, lam_y: float, rho: float = -0
     return 1.0
 
 
-class MatchPredictorEngine:
-    """End-to-end training, evaluation, and inference engine for football match forecasting."""
+def _build_dixon_coles_matrix(lam_x: float, lam_y: float, rho: float = -0.085) -> np.ndarray:
+    """Vectorized 7x7 Dixon-Coles (1997) bivariate Poisson exact scoreline probability matrix."""
+    p_x = poisson.pmf(_GOALS_RANGE, lam_x)
+    p_y = poisson.pmf(_GOALS_RANGE, lam_y)
+    mat = np.outer(p_x, p_y)
+    mat[0, 0] *= max(0.2, 1.0 - lam_x * lam_y * rho)
+    mat[0, 1] *= max(0.2, 1.0 + lam_x * rho)
+    mat[1, 0] *= max(0.2, 1.0 + lam_y * rho)
+    mat[1, 1] *= max(0.2, 1.0 - rho)
+    total = float(np.sum(mat))
+    if total > 0:
+        mat /= total
+    return mat
 
-    def __init__(self, auto_sync_on_boot: bool = True) -> None:
+
+def _compute_dataset_hash(df: pd.DataFrame) -> str:
+    """Compute a fast deterministic fingerprint for the historical match dataset."""
+    h = hashlib.sha256()
+    if HISTORICAL_CSV_PATH.exists():
+        h.update(HISTORICAL_CSV_PATH.read_bytes())
+    else:
+        h.update(f"{len(df)}:{df['date'].iloc[-1] if not df.empty else ''}".encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
+class MatchPredictorEngine:
+    """End-to-end training, evaluation, caching, and inference engine for football match forecasting."""
+
+    def __init__(self, auto_sync_on_boot: bool = False) -> None:
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
-        self.last_sync_summary: Dict[str, Any] = {}
+        self._lock = threading.RLock()
+        self.sync_in_progress: bool = False
+        self.last_sync_summary: Dict[str, Any] = {
+            "status": "pending_background_sync",
+            "newly_processed_rows": 0,
+            "total_matches_in_csv": 0,
+            "synced_sources": [],
+            "last_synced_at": None,
+        }
+        self._leagues_cache: Optional[List[Dict[str, Any]]] = None
+        self._teams_cache: Dict[str, List[Dict[str, Any]]] = {}
+        self._standings_cache: Dict[str, List[Dict[str, Any]]] = {}
+        self._fixtures_cache: Dict[str, List[Dict[str, Any]]] = {}
+
         if auto_sync_on_boot:
             self.last_sync_summary = sync_live_football_data_uk()
+
         self.df = generate_multi_season_dataset(force=False)
-        self.feature_store = FeatureStore(self.df)
         self.xgb_model: Optional[XGBClassifier] = None
         self.rf_model: Optional[RandomForestClassifier] = None
         self.metrics: Dict[str, Any] = {}
         self.feature_importances: List[Dict[str, Any]] = []
-        self._train_models()
+        self.feature_store: FeatureStore
+
+        if not self._try_load_cached_models(self.df):
+            self.feature_store = FeatureStore(self.df, build_training_matrix=True)
+            self._train_and_persist(self.df, self.feature_store)
+
+        if self.last_sync_summary.get("total_matches_in_csv", 0) == 0:
+            self.last_sync_summary["total_matches_in_csv"] = int(len(self.df))
+
+    def _clear_response_caches(self) -> None:
+        self._leagues_cache = None
+        self._teams_cache.clear()
+        self._standings_cache.clear()
+        self._fixtures_cache.clear()
+
+    def _try_load_cached_models(self, df: pd.DataFrame) -> bool:
+        """Load cached XGBoost/RF models + metrics if dataset fingerprint matches."""
+        xgb_path = MODELS_DIR / "xgb_1x2.joblib"
+        rf_path = MODELS_DIR / "rf_1x2.joblib"
+        if not (xgb_path.exists() and rf_path.exists() and METRICS_CACHE_PATH.exists()):
+            return False
+        try:
+            cached_meta = json.loads(METRICS_CACHE_PATH.read_text(encoding="utf-8"))
+            if (
+                cached_meta.get("schema_version") != CACHE_SCHEMA_VERSION
+                or cached_meta.get("dataset_hash") != _compute_dataset_hash(df)
+            ):
+                return False
+            xgb_m = joblib.load(xgb_path)
+            rf_m = joblib.load(rf_path)
+            fs = FeatureStore(df, build_training_matrix=False)
+            self.feature_store = fs
+            self.xgb_model = xgb_m
+            self.rf_model = rf_m
+            self.metrics = cached_meta["metrics"]
+            self.feature_importances = cached_meta.get("feature_importances", [])
+            return True
+        except Exception:
+            return False
+
+    def start_background_boot_sync(self) -> None:
+        """Run initial live sync asynchronously so server startup is never blocked by network I/O."""
+        def _worker() -> None:
+            self.sync_in_progress = True
+            try:
+                sync_res = sync_live_football_data_uk()
+                self.last_sync_summary = sync_res
+                if sync_res.get("data_changed"):
+                    self.reload_data_and_retrain(force_regenerate=False)
+            except Exception as exc:
+                self.last_sync_summary = {
+                    "status": "background_sync_error",
+                    "error": str(exc),
+                    "total_matches_in_csv": int(len(self.df)),
+                }
+            finally:
+                self.sync_in_progress = False
+
+        thread = threading.Thread(target=_worker, name="pitchoracle-boot-sync", daemon=True)
+        thread.start()
 
     def reload_data_and_retrain(self, force_regenerate: bool = False) -> Dict[str, Any]:
-        """Reload historical dataset from CSV DB, rebuild feature store, and retrain ML models."""
-        self.df = generate_multi_season_dataset(force=force_regenerate)
-        self.feature_store = FeatureStore(self.df)
-        self._train_models()
+        """Reload historical dataset from CSV DB, rebuild feature store, and retrain ML models off-lock."""
+        new_df = generate_multi_season_dataset(force=force_regenerate)
+        new_fs = FeatureStore(new_df, build_training_matrix=True)
+        xgb_m, rf_m, metrics, importances = self._fit_models(new_df, new_fs)
+        self._persist_models(new_df, xgb_m, rf_m, metrics, importances)
+        with self._lock:
+            self.df = new_df
+            self.feature_store = new_fs
+            self.xgb_model = xgb_m
+            self.rf_model = rf_m
+            self.metrics = metrics
+            self.feature_importances = importances
+            self._clear_response_caches()
         return self.metrics
 
-    def _train_models(self) -> None:
+    def _train_and_persist(self, df: pd.DataFrame, feature_store: FeatureStore) -> None:
+        xgb_m, rf_m, metrics, importances = self._fit_models(df, feature_store)
+        self.xgb_model = xgb_m
+        self.rf_model = rf_m
+        self.metrics = metrics
+        self.feature_importances = importances
+        self._persist_models(df, xgb_m, rf_m, metrics, importances)
+
+    def _persist_models(
+        self,
+        df: pd.DataFrame,
+        xgb_model: Any,
+        rf_model: Any,
+        metrics: Dict[str, Any],
+        importances: List[Dict[str, Any]],
+    ) -> None:
+        try:
+            MODELS_DIR.mkdir(parents=True, exist_ok=True)
+            joblib.dump(xgb_model, MODELS_DIR / "xgb_1x2.joblib")
+            joblib.dump(rf_model, MODELS_DIR / "rf_1x2.joblib")
+            METRICS_CACHE_PATH.write_text(
+                json.dumps(
+                    {
+                        "schema_version": CACHE_SCHEMA_VERSION,
+                        "dataset_hash": _compute_dataset_hash(df),
+                        "metrics": metrics,
+                        "feature_importances": importances,
+                    }
+                ),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    def _fit_models(
+        self, df: pd.DataFrame, feature_store: FeatureStore
+    ) -> Tuple[Any, RandomForestClassifier, Dict[str, Any], List[Dict[str, Any]]]:
         """Train XGBoost and Random Forest classifiers with chronological split validation."""
-        train_df = self.feature_store.training_df
+        train_df = feature_store.training_df
         assert train_df is not None
 
         # Skip initial burn-in matches where teams had fewer than 3 games
@@ -106,7 +257,7 @@ class MatchPredictorEngine:
         y_train, y_test = y[:split_idx], y[split_idx:]
 
         if HAS_XGBOOST and XGBClassifier is not None:
-            self.xgb_model = XGBClassifier(
+            xgb_model: Any = XGBClassifier(
                 n_estimators=220,
                 max_depth=4,
                 learning_rate=0.045,
@@ -118,18 +269,19 @@ class MatchPredictorEngine:
                 num_class=3,
                 eval_metric="mlogloss",
                 random_state=42,
+                n_jobs=-1,
             )
         else:
-            self.xgb_model = GradientBoostingClassifier(
+            xgb_model = GradientBoostingClassifier(
                 n_estimators=180,
                 max_depth=4,
                 learning_rate=0.05,
                 subsample=0.85,
                 random_state=42,
             )
-        self.xgb_model.fit(X_train, y_train)
+        xgb_model.fit(X_train, y_train)
 
-        self.rf_model = RandomForestClassifier(
+        rf_model = RandomForestClassifier(
             n_estimators=260,
             max_depth=8,
             min_samples_leaf=8,
@@ -137,12 +289,12 @@ class MatchPredictorEngine:
             random_state=42,
             n_jobs=-1,
         )
-        self.rf_model.fit(X_train, y_train)
+        rf_model.fit(X_train, y_train)
 
         # Evaluate models on out-of-time test set
-        xgb_probs = self.xgb_model.predict_proba(X_test)
+        xgb_probs = xgb_model.predict_proba(X_test)
         xgb_probs = xgb_probs / np.sum(xgb_probs, axis=1, keepdims=True)
-        rf_probs = self.rf_model.predict_proba(X_test)
+        rf_probs = rf_model.predict_proba(X_test)
         rf_probs = rf_probs / np.sum(rf_probs, axis=1, keepdims=True)
         ens_probs = 0.55 * xgb_probs + 0.45 * rf_probs
         ens_probs = ens_probs / np.sum(ens_probs, axis=1, keepdims=True)
@@ -162,8 +314,8 @@ class MatchPredictorEngine:
         rps = float(np.mean(0.5 * np.sum((cum_pred[:, :2] - cum_true[:, :2]) ** 2, axis=1)))
 
         # Feature importances (blended XGBoost + Random Forest)
-        xgb_imp = self.xgb_model.feature_importances_
-        rf_imp = self.rf_model.feature_importances_
+        xgb_imp = xgb_model.feature_importances_
+        rf_imp = rf_model.feature_importances_
         combined_imp = 0.55 * xgb_imp + 0.45 * rf_imp
         imp_list = []
         for col, score, x_s, r_s in zip(FEATURE_COLUMNS, combined_imp, xgb_imp, rf_imp):
@@ -176,10 +328,10 @@ class MatchPredictorEngine:
                     "rf_importance": round(float(r_s) * 100.0, 2),
                 }
             )
-        self.feature_importances = sorted(imp_list, key=lambda d: -d["importance"])
+        importances = sorted(imp_list, key=lambda d: -d["importance"])
 
-        self.metrics = {
-            "total_historical_matches": int(len(self.df)),
+        metrics = {
+            "total_historical_matches": int(len(df)),
             "train_samples": int(len(X_train)),
             "test_samples": int(len(X_test)),
             "num_features": len(FEATURE_COLUMNS),
@@ -190,12 +342,83 @@ class MatchPredictorEngine:
             "rf_log_loss": round(rf_ll, 4),
             "ensemble_log_loss": round(ens_ll, 4),
             "ranked_probability_score": round(rps, 4),
-            "top_features": self.feature_importances[:12],
+            "top_features": importances[:12],
         }
+        return xgb_model, rf_model, metrics, importances
 
-        # Persist trained models
-        joblib.dump(self.xgb_model, MODELS_DIR / "xgb_1x2.joblib")
-        joblib.dump(self.rf_model, MODELS_DIR / "rf_1x2.joblib")
+    def get_cached_leagues(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            if self._leagues_cache is not None:
+                return self._leagues_cache
+            df_snap = self.df
+        leagues_out: List[Dict[str, Any]] = []
+        for code, meta in LEAGUES.items():
+            clubs = get_league_clubs(code, df=df_snap)
+            leagues_out.append({**meta, "team_count": len(clubs)})
+        with self._lock:
+            self._leagues_cache = leagues_out
+        return leagues_out
+
+    def get_cached_teams(self, league: Optional[str] = None) -> List[Dict[str, Any]]:
+        key = league or "ALL"
+        with self._lock:
+            if key in self._teams_cache:
+                return self._teams_cache[key]
+            fs_snap = self.feature_store
+            df_snap = self.df
+        if league and league != "ALL":
+            clubs = get_league_clubs(league, df=df_snap)
+        else:
+            clubs = sorted(get_clubs_dict().values(), key=lambda x: -x["base_elo"])
+        enriched = [fs_snap.get_team_profile(c["name"]) for c in clubs]
+        with self._lock:
+            self._teams_cache[key] = enriched
+        return enriched
+
+    def get_cached_standings(self, league_code: str) -> List[Dict[str, Any]]:
+        with self._lock:
+            if league_code in self._standings_cache:
+                return self._standings_cache[league_code]
+            fs_snap = self.feature_store
+        table = fs_snap.get_league_standings(league_code)
+        with self._lock:
+            self._standings_cache[league_code] = table
+        return table
+
+    def get_cached_fixtures(self, league: Optional[str] = "ALL") -> List[Dict[str, Any]]:
+        key = league or "ALL"
+        with self._lock:
+            if key in self._fixtures_cache:
+                return self._fixtures_cache[key]
+            df_snap = self.df
+        raw_fixtures = get_upcoming_fixtures(league, df=df_snap)
+        enriched_fixtures: List[Dict[str, Any]] = []
+        for fix in raw_fixtures:
+            pred = self.predict_fixture(
+                home_team=fix["home_team"],
+                away_team=fix["away_team"],
+                league_code=fix["league"],
+                simulations=1000,
+            )
+            enriched_fixtures.append(
+                {
+                    **fix,
+                    "home_elo": pred["fixture"]["home_team"]["current_elo"],
+                    "away_elo": pred["fixture"]["away_team"]["current_elo"],
+                    "home_form": pred["fixture"]["home_team"]["form_last_5"],
+                    "away_form": pred["fixture"]["away_team"]["form_last_5"],
+                    "probabilities": pred["probabilities"]["ensemble"],
+                    "most_likely_score": pred["predicted_score"]["most_likely"]["score"],
+                    "most_likely_prob": pred["predicted_score"]["most_likely"]["probability"],
+                    "expected_home_goals": pred["predicted_score"]["expected_home_goals"],
+                    "expected_away_goals": pred["predicted_score"]["expected_away_goals"],
+                    "over_2_5": pred["markets"]["over_2_5"],
+                    "btts_yes": pred["markets"]["btts_yes"],
+                }
+            )
+        with self._lock:
+            self._fixtures_cache[key] = enriched_fixtures
+        return enriched_fixtures
 
     def predict_fixture(
         self,
@@ -228,8 +451,13 @@ class MatchPredictorEngine:
             else:
                 league_code = "CL"
 
+        with self._lock:
+            fs = self.feature_store
+            xgb_m = self.xgb_model
+            rf_m = self.rf_model
+
         lg_meta = LEAGUES.get(league_code, LEAGUES["PL"])
-        feats = self.feature_store.extract_match_feature_vector(home_team, away_team, league_code)
+        feats = fs.extract_match_feature_vector(home_team, away_team, league_code)
 
         # Apply interactive What-If sliders to features
         if neutral_venue:
@@ -245,35 +473,53 @@ class MatchPredictorEngine:
         feats["elo_diff"] = round(feats["home_elo"] - feats["away_elo"], 2)
 
         x_vec = np.array([[feats[col] for col in FEATURE_COLUMNS]])
-        assert self.xgb_model is not None and self.rf_model is not None
+        assert xgb_m is not None and rf_m is not None
 
-        xgb_p = self.xgb_model.predict_proba(x_vec)[0]
-        rf_p = self.rf_model.predict_proba(x_vec)[0]
+        xgb_p = xgb_m.predict_proba(x_vec)[0]
+        rf_p = rf_m.predict_proba(x_vec)[0]
 
-        # Compute Dixon-Coles expected goals (lambda_home, lambda_away)
+        # Scale-calibrated Dixon-Coles expected goals (lambda_home, lambda_away)
+        # Normalize rolling xG against empirical league xG baseline to eliminate systematic inflation
         base_lg_goals = lg_meta["avg_goals"] / 2.0
-        home_adv_mult = 1.0 + (0.03 if neutral_venue else lg_meta["home_advantage"] * 0.55)
-        away_adv_mult = 1.0 - (0.01 if neutral_venue else lg_meta["home_advantage"] * 0.28)
+        emp_lg_xg = max(fs.league_avg_xg.get(league_code, base_lg_goals), 1.0)
+        home_adv_mult = 1.0 + (0.02 if neutral_venue else lg_meta["home_advantage"] * 0.48)
+        away_adv_mult = 1.0 - (0.01 if neutral_venue else lg_meta["home_advantage"] * 0.26)
 
-        elo_factor = 10.0 ** ((feats["elo_diff"] + (0.0 if neutral_venue else 48.0)) / 1050.0)
-        h_att_strength = (
-            0.42 * (feats["home_xg_avg_5"] / max(base_lg_goals, 1.1))
-            + 0.30 * (feats["home_venue_gf_5"] / max(base_lg_goals, 1.1))
-            + 0.28 * (h_club["attack"] / 80.0)
+        elo_factor = 10.0 ** ((feats["elo_diff"] + (0.0 if neutral_venue else 45.0)) / 1000.0)
+        h_att_strength = float(
+            np.clip(
+                0.40 * (feats["home_xg_avg_5"] / emp_lg_xg)
+                + 0.30 * (feats["home_venue_gf_5"] / max(base_lg_goals, 1.1))
+                + 0.30 * (h_club["attack"] / 78.0),
+                0.62,
+                1.55,
+            )
         )
-        a_def_weakness = (
-            0.48 * (feats["away_xga_avg_5"] / max(base_lg_goals, 1.1))
-            + 0.52 * (80.0 / max(a_club["defense"], 55.0))
+        a_def_weakness = float(
+            np.clip(
+                0.45 * (feats["away_xga_avg_5"] / emp_lg_xg)
+                + 0.55 * (78.0 / max(a_club["defense"], 55.0)),
+                0.65,
+                1.48,
+            )
         )
 
-        a_att_strength = (
-            0.42 * (feats["away_xg_avg_5"] / max(base_lg_goals, 1.1))
-            + 0.30 * (feats["away_venue_gf_5"] / max(base_lg_goals, 1.1))
-            + 0.28 * (a_club["attack"] / 80.0)
+        a_att_strength = float(
+            np.clip(
+                0.40 * (feats["away_xg_avg_5"] / emp_lg_xg)
+                + 0.30 * (feats["away_venue_gf_5"] / max(base_lg_goals, 1.1))
+                + 0.30 * (a_club["attack"] / 78.0),
+                0.62,
+                1.55,
+            )
         )
-        h_def_weakness = (
-            0.48 * (feats["home_xga_avg_5"] / max(base_lg_goals, 1.1))
-            + 0.52 * (80.0 / max(h_club["defense"], 55.0))
+        h_def_weakness = float(
+            np.clip(
+                0.45 * (feats["home_xga_avg_5"] / emp_lg_xg)
+                + 0.55 * (78.0 / max(h_club["defense"], 55.0)),
+                0.65,
+                1.48,
+            )
         )
 
         tempo_mult = 1.0 + tactical_tempo * 0.15
@@ -282,28 +528,32 @@ class MatchPredictorEngine:
 
         lam_home = float(
             np.clip(
-                base_lg_goals * h_att_strength * a_def_weakness * home_adv_mult * (elo_factor ** 0.55) * tempo_mult * form_h_mult,
-                0.35,
-                3.95,
+                base_lg_goals
+                * ((h_att_strength * a_def_weakness) ** 0.72)
+                * home_adv_mult
+                * (elo_factor ** 0.38)
+                * tempo_mult
+                * form_h_mult,
+                0.38,
+                3.25,
             )
         )
         lam_away = float(
             np.clip(
-                base_lg_goals * a_att_strength * h_def_weakness * away_adv_mult * (elo_factor ** -0.55) * tempo_mult * form_a_mult,
-                0.28,
-                3.65,
+                base_lg_goals
+                * ((a_att_strength * h_def_weakness) ** 0.72)
+                * away_adv_mult
+                * (elo_factor ** -0.38)
+                * tempo_mult
+                * form_a_mult,
+                0.30,
+                2.95,
             )
         )
 
-        # Build 7x7 Dixon-Coles Exact Scoreline Matrix (0..6 goals)
+        # Build initial 7x7 Dixon-Coles Exact Scoreline Matrix (0..6 goals)
         max_goals = 7
-        raw_matrix = np.zeros((max_goals, max_goals), dtype=float)
-        for hg in range(max_goals):
-            for ag in range(max_goals):
-                p_ind = poisson.pmf(hg, lam_home) * poisson.pmf(ag, lam_away)
-                tau = _dixon_coles_tau(hg, ag, lam_home, lam_away, rho=-0.085)
-                raw_matrix[hg, ag] = p_ind * tau
-        raw_matrix /= np.sum(raw_matrix)
+        raw_matrix = _build_dixon_coles_matrix(lam_home, lam_away, rho=-0.085)
 
         dc_home_win = float(np.sum(np.tril(raw_matrix, k=-1)))
         dc_draw = float(np.sum(np.diag(raw_matrix)))
@@ -314,19 +564,37 @@ class MatchPredictorEngine:
         ens_p = 0.40 * xgb_p + 0.25 * rf_p + 0.35 * dc_p
         ens_p = ens_p / np.sum(ens_p)
 
-        # Calibrate scoreline matrix to match ensemble 1X2 probabilities smoothly
-        cal_matrix = raw_matrix.copy()
-        if dc_home_win > 1e-6:
+        # Align expected goal share smoothly with meta-ensemble balance while conserving total xG
+        lam_total = lam_home + lam_away
+        dc_balance = dc_home_win - dc_away_win
+        ens_balance = float(ens_p[0] - ens_p[2])
+        share_shift = float(np.clip((ens_balance - dc_balance) * 0.22, -0.10, 0.10))
+        home_share = float(np.clip((lam_home / max(lam_total, 0.1)) + share_shift, 0.18, 0.82))
+        lam_home = float(np.clip(lam_total * home_share, 0.35, 3.25))
+        lam_away = float(np.clip(lam_total * (1.0 - home_share), 0.28, 2.95))
+
+        # Recompute Dixon-Coles matrix with ensemble-aligned lambdas and apply gentle bounded calibration
+        aligned_matrix = _build_dixon_coles_matrix(lam_home, lam_away, rho=-0.085)
+        al_home = float(np.sum(np.tril(aligned_matrix, k=-1)))
+        al_draw = float(np.sum(np.diag(aligned_matrix)))
+        al_away = float(np.sum(np.triu(aligned_matrix, k=1)))
+
+        cal_matrix = aligned_matrix.copy()
+        if al_home > 1e-6:
+            h_scale = float(np.clip(ens_p[0] / al_home, 0.78, 1.25))
             for hg in range(max_goals):
                 for ag in range(hg):
-                    cal_matrix[hg, ag] *= ens_p[0] / dc_home_win
-        if dc_draw > 1e-6:
+                    cal_matrix[hg, ag] *= h_scale
+        if al_draw > 1e-6:
+            # Cap draw-diagonal multiplier to prevent concentrating excess draw mass onto 1-1 in mismatches
+            d_scale = float(np.clip(ens_p[1] / al_draw, 0.80, 1.18))
             for g in range(max_goals):
-                cal_matrix[g, g] *= ens_p[1] / dc_draw
-        if dc_away_win > 1e-6:
+                cal_matrix[g, g] *= d_scale
+        if al_away > 1e-6:
+            a_scale = float(np.clip(ens_p[2] / al_away, 0.78, 1.25))
             for hg in range(max_goals):
                 for ag in range(hg + 1, max_goals):
-                    cal_matrix[hg, ag] *= ens_p[2] / dc_away_win
+                    cal_matrix[hg, ag] *= a_scale
         cal_matrix /= np.sum(cal_matrix)
 
         # Extract top scorelines and markets from calibrated matrix
@@ -363,6 +631,15 @@ class MatchPredictorEngine:
 
         top_scorelines = sorted(scorelines_flat, key=lambda x: -x["probability"])[:6]
         most_likely_score = top_scorelines[0]
+        # Ensure centerpiece projected scoreline aligns with clear directional favorite (>=55% win prob & >=0.75 xG edge)
+        if ens_p[0] >= 0.55 and (lam_home - lam_away) >= 0.75 and most_likely_score["outcome"] != "H":
+            fav_candidates = [s for s in top_scorelines if s["outcome"] == "H"]
+            if fav_candidates:
+                most_likely_score = fav_candidates[0]
+        elif ens_p[2] >= 0.55 and (lam_away - lam_home) >= 0.75 and most_likely_score["outcome"] != "A":
+            fav_candidates = [s for s in top_scorelines if s["outcome"] == "A"]
+            if fav_candidates:
+                most_likely_score = fav_candidates[0]
 
         # 10,000x Monte Carlo simulation for match statistics & goal distribution
         seed_val = abs(hash(f"{home_team}_{away_team}_{league_code}")) % (2**31)
@@ -428,8 +705,8 @@ class MatchPredictorEngine:
                 "league_name": lg_meta["name"],
                 "league_flag": lg_meta["flag"],
                 "stadium": "Neutral Venue" if neutral_venue else h_club["stadium"],
-                "home_team": self.feature_store.get_team_profile(home_team),
-                "away_team": self.feature_store.get_team_profile(away_team),
+                "home_team": fs.get_team_profile(home_team),
+                "away_team": fs.get_team_profile(away_team),
             },
             "probabilities": {
                 "ensemble": {
@@ -495,7 +772,7 @@ class MatchPredictorEngine:
                 "away_pass_accuracy": away_pass_acc,
                 "goal_timeline": goal_timeline,
             },
-            "h2h": self.feature_store.get_h2h_summary(home_team, away_team),
+            "h2h": fs.get_h2h_summary(home_team, away_team),
             "feature_vector": feats,
             "match_drivers": match_drivers,
             "tactical_insights": tactical_insights,

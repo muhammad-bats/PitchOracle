@@ -1534,28 +1534,6 @@ body {
   gap: 0.45rem;
 }
 
-@media (max-width: 520px) {
-  .top-outcomes-strip {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .markets-bento {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .interval-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .h2h-kpi-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .matrix-inner {
-    overflow-x: auto;
-  }
-  .h2h-meeting-row {
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-}
-
 .top-score-pill {
   background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
@@ -1970,4 +1948,27 @@ body {
 
 .app-toast.error {
   background: #991b1b;
+}
+
+/* Mobile Compact Grids (Placed last in cascade so all 6-col / 4-col grids wrap cleanly at <=520px) */
+@media (max-width: 520px) {
+  .top-outcomes-strip {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .markets-bento {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .interval-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .h2h-kpi-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .matrix-inner {
+    overflow-x: auto;
+  }
+  .h2h-meeting-row {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
 }
